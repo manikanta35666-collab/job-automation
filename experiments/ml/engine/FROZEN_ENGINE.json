@@ -1,0 +1,76 @@
+{
+  "frozen": "jd-engine-v1 extraction architecture",
+  "provenance": "trained on ai_assisted_draft labels (jd-units-v5)",
+  "constants": {
+    "engine_version": "jd-engine-v1",
+    "segmenter": "engine-segment-v1",
+    "requirements_schema": "jd-requirements-v1",
+    "bundle_version": "config-c-v1",
+    "adapter": "v94-adapter-1",
+    "v94_contract": "9.4.0",
+    "v94_contract_sha256": "f7203554f3643b0588a28db94b85a8ce8ff3bc5fdcece77a02c1a550f4548e6f",
+    "review_policy": "review-v1",
+    "review_low_confidence": 0.6,
+    "routing": {
+      "de": "e5_lr / E5-base",
+      "other": "tfidf_e5_lr / E5-small"
+    },
+    "encoders": {
+      "small": {
+        "model": "intfloat/multilingual-e5-small",
+        "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+        "prefix": "query: "
+      },
+      "base": {
+        "model": "intfloat/multilingual-e5-base",
+        "revision": "d128750597153bb5987e10b1c3493a34e5a4502a",
+        "prefix": "query: "
+      }
+    },
+    "dataset": {
+      "dataset_version": "jd-units-v5",
+      "dataset_id": "7919b7a2fc8948d58ffcae0c38ab408f55745409dae69fb930b26a3cfb661a3a",
+      "labels_sha256": "50b2f4dabecc57d4858bb053c640b4c2722fdff079858cab7ce7bdb16504cb6b"
+    }
+  },
+  "code_sha256": {
+    "jd_extraction.py": "dff958dc0938cc86ee8c1242c4ca53a2d82eb49d6f2a5130f4f9e29a92256284",
+    "export_annotations.py": "db647eb15b85abbf1cf45b6478bca2befe802cdc3c1123d207b690f2dfb2d87e",
+    "evaluate_extraction.py": "d08edbdfd66c57c97382080bccd1d1d957b00ce0641170eb5a2fe92cd140a7fc",
+    "experiments/ml/config.py": "4a9c3cdb643aa821e626fb058227f25d8628487e777aea083ec0b1bb0150f2df",
+    "experiments/ml/data.py": "1982bf233b5efe176de51992d9f4b48b13673c5004d21b0863f2acbed4a5f8db",
+    "experiments/ml/models.py": "5eef0fb30ce81d8c6c1715330796ab5b95ff595668ea784400bf2f895cbec58d",
+    "experiments/ml/embeddings.py": "724a54bb3526eaabf879331cc046a63c59f7893f10feac183e4be2d7aa5dab4e",
+    "experiments/ml/grouping.py": "1d1b6ec10273c2e8e00bd6fc26b8a91bb65841f01300782a78d555ab30989b25",
+    "experiments/ml/strength_rules.py": "02ed2eac8a30d6b4ce7e4791b76b154b46278d2cd26591a648e2313fcf25ff55",
+    "experiments/ml/eligibility_rules.py": "0e37f569b0ac9b5dad51df1553599bb388de38dd19b7808c5ee2afbba55acf16",
+    "experiments/ml/segmentation_v3.py": "9dbbb393aaee3a032f82b3d6d82f0764e48ca10e114b8d922aa3fd126b8f164e",
+    "experiments/ml/expansion/select_expansion.py": "5d6152b570675276b6288519cdd317ae59b8497e5c8989c2c362d43e0fd159ff",
+    "experiments/ml/final_compare.py": "67d9eb685cb9fbf0e6f25d97cb299db2079a7e73df3ebf15fb23809d7e8bfca3",
+    "experiments/ml/engine/segment.py": "634c0bfca39fedfe0a61f40eb3ad53975edd49cb40cd1ebf16861c0158df5363",
+    "experiments/ml/engine/model.py": "a8e3d606e25d929f87ff6fd2c5d6b9c82451a58d1bcbcd2d29b73939ef052915",
+    "experiments/ml/engine/extract.py": "32471ca81a4a7fb0e23862bad88482c47ac9e1978d8a5da524c8323cf5323261",
+    "experiments/ml/engine/logic.py": "4d3e36a1ca3b958032e3d0647c803ad934dbb4cddbe103f908034ab54e59dfc2",
+    "experiments/ml/engine/structure.py": "b627320f763a54ed19127d063e4ece8398ecbab265304065559af6481927b8a3",
+    "experiments/ml/engine/v94_adapter.py": "f37acdeff237a2bd040e8fdce2c3c836cdc1ea8d50916ec2c501c5c28efd3044",
+    "experiments/ml/engine/review.py": "84ec2f0e21143183f9ff72b8580221917b53704e5fdc1cc1faa286b34637b207",
+    "experiments/ml/engine/shadow.py": "899e7c299e13360929dd9f7a67eed597fd3285d183cbf5bea1cbd5ce45da65db",
+    "experiments/ml/engine/__main__.py": "b0e67ac975557b2448f96ecc8f5fc0657836119b7861783f19f6e2999d4e3ca5",
+    "experiments/ml/engine/restore_contract.py": "419d2e81191109b9a866f1410631f5181844167214180c744442354a8942b7cf",
+    "experiments/ml/engine/archive.py": "82975fc3d19d63207aceb3645a34a6c5b6f4da924158ceaa442419c5db57a582",
+    "experiments/ml/requirements-ml.txt": "c280922f52277e497d1db0968c6f64b11031fff99e0027e27b5d74ae099c8f91",
+    "experiments/ml/requirements-minilm.txt": "da6fa9a5f456a9dcea2c769912ea9feccff9664e2e79e996adcf1044788d6003"
+  },
+  "canonical_model_bundle": {
+    "workflow_run": "47507679020",
+    "artifact_id": "15927133838",
+    "built_from_commit": "088438e34590efbef7855006ca320e92c3fd5a65",
+    "files_sha256": {
+      "shared.joblib": "c5d1fb20149ad2f1fd23104e7d74f7f8622aba47fc360b8f50b31723f7b9ff2e",
+      "de.joblib": "9bcb2fb1ccc5c8fa05d4a16d2a5f879ec030d25fa3fed9e766457ef4f44cfca8",
+      "manifest.json": "8d5b6bd035c063da14e66dc38aca1047fd38c6f05a2c871b7878760fe0fec18f"
+    },
+    "archive_checksums_sha256": "9caece0978978353db2b1848be7697773b33559f8eb1e7448f9b405094452196",
+    "durable_storage": "pending approval: My Drive/Job_Automation/V11_Deployment/Local_Evaluation/V11.7_Config_C"
+  }
+}

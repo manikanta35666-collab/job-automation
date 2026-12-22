@@ -1,0 +1,14 @@
+requests
+beautifulsoup4
+pandas
+gspread
+google-auth
+google-api-python-client
+openai
+jinja2
+playwright
+pypdf
+pydantic
+lxml
+
+PyMuPDF

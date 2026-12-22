@@ -1,0 +1,7 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{{ personal_information.name }} - Resume</title><style>{{ css|safe }}</style></head><body>
+<header><h1>{{ personal_information.name|upper }}</h1><div class="headline">{{ headline }}</div><div class="contact">{{ personal_information.location }} | <a href="{{ phone_url }}">{{ personal_information.phone }}</a> | <a href="mailto:{{ personal_information.email }}">{{ personal_information.email }}</a> | <a href="{{ linkedin_url }}">{{ linkedin_label }}</a></div></header>
+<section><h2>Profile</h2><p>{{ summary|emphasize }}</p></section>
+<section><h2>Professional Experience</h2>{% for role in experience %}<article><div class="role-header"><div class="role-name"><strong>{{ role.title }}</strong> | {{ role.company|company_links }}</div><div class="dates">{{ role.start_date }} - {{ role.end_date }}</div></div><ul>{% for bullet in role.bullets %}<li>{{ bullet|emphasize }}</li>{% endfor %}</ul></article>{% endfor %}</section>
+<section><h2>Education</h2>{% for item in education %}<p>{{ item.degree }}, {{ item.field }}</p><p><strong>{{ item.institution }}</strong>{% if item.recognition %} | {{ item.recognition }}{% endif %} | {{ item.graduation }}</p>{% endfor %}</section>
+<section><h2>Core Skills</h2>{% for label, values in skill_groups.items() %}<p><strong>{{ label }}:</strong> {{ values|join(', ') }}</p>{% endfor %}<p><strong>Language:</strong> {% for language, level in languages.items() %}{{ language }} ({{ level }}){% if not loop.last %} | {% endif %}{% endfor %}</p></section>
+</body></html>

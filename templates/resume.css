@@ -1,0 +1,21 @@
+@page { size: A4; margin: 17pt 27.5pt 9pt; }
+* { box-sizing: border-box; }
+body { width: 540pt; margin: 0; font-family: Carlito, 'Liberation Sans', Arial, sans-serif; font-size: 10.75pt; line-height: 1.2; color: #000; font-variant-ligatures: none; font-feature-settings: "liga" 0, "clig" 0, "dlig" 0; }
+header { text-align: center; border-bottom: .8pt solid #1F4E5F; padding-bottom: 2pt; margin:0; }
+h1 { font-size:22pt; color:#1F3864; margin:0; line-height:1.1; }
+.headline { font-size:13pt; font-weight:bold; color:#595959; line-height:1.15; }
+.contact { font-size:12pt; line-height:1.15; margin-top:1pt; }
+a { color:#1155CC; text-decoration:underline; }
+section { margin-top:4pt; }
+h2 { font-size:12pt; line-height:1.15; color:#1F3864; text-transform:uppercase; border-bottom:.8pt solid #1F4E5F; margin:0 0 3pt; padding-bottom:1pt; break-after:avoid; }
+p { margin:0; }
+article { margin:0; break-inside:avoid; }
+article+article { margin-top:8pt; }
+.role-header { display:flex; justify-content:space-between; align-items:baseline; gap:5pt; font-size:10pt; line-height:1.2; }
+.role-name { min-width:0; }
+.dates { white-space:nowrap; font-style:italic; font-weight:bold; color:#555; }
+ul { margin:2pt 0 0; padding-left:15pt; }
+li { margin:0; padding-left:1pt; }
+li+li { margin-top:2pt; }
+li, section p { text-wrap:pretty; overflow-wrap:normal; hyphens:none; }
+.keep-ending { white-space:nowrap; }

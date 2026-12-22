@@ -1,0 +1,12 @@
+# Embedding models (MiniLM, multilingual E5). CPU-only PyTorch: torch 2.15.0+cpu is ~820 MB installed.
+# Install with the CPU wheel index so CUDA libraries are not pulled in:
+#   pip install -r experiments/ml/requirements-minilm.txt --extra-index-url https://download.pytorch.org/whl/cpu
+# The framework refuses to run embedding models on a CUDA build of PyTorch.
+# Exact versions resolved by GitHub Actions run 47355217790.
+-r requirements-ml.txt
+torch==2.15.0
+sentence-transformers==6.3.0
+transformers==5.26.0
+huggingface_hub==2.6.0
+tokenizers==0.23.3
+safetensors==0.8.0

@@ -1,0 +1,28 @@
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Credentials
+.env
+.env.*
+*credentials*.json
+*service-account*.json
+*service_account*.json
+secrets/
+
+# Temporary data
+preview.csv
+new_jobs.csv
+job_database.csv
+*.tmp
+*.log
+
+# Generated documents
+output/
+generated_resumes/
+
+# Notebook files
+.ipynb_checkpoints/

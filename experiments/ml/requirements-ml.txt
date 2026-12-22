@@ -1,0 +1,8 @@
+# TF-IDF models. Exact versions resolved by GitHub Actions run 47355217790 (Python 3.11);
+# pinned so benchmark numbers repeat exactly (unpinned numpy/scipy moved metrics by up to 1.6 points).
+-r ../../requirements-discovery.txt
+numpy==2.4.6
+scikit-learn==1.9.1
+scipy==1.17.1
+joblib==1.6.0
+threadpoolctl==3.8.0
