@@ -1,0 +1,33 @@
+{
+  "topics": {
+    "cad": ["\\bcad\\b", "siemens nx", "catia", "konstru", "\\b3d[- ]?(model|bauteil|component)", "zeichnung", "\\bdrawings?\\b", "mechanical design", "solid ?(edge|works)", "\\bcreo\\b"],
+    "fixtures": ["fixtur", "\\bjigs?\\b", "vorrichtung", "betriebsmittel"],
+    "planning": ["process plan", "process design", "designed manufacturing process", "arbeitsvorbereitung", "work preparation", "production planning", "arbeitspl[aä]n", "fertigungsplanung", "produktionsplanung", "production lines?", "produktionslinie", "manufacturing process", "process chain", "prozesskette", "industrial engineering", "end-to-end manufacturing"],
+    "machining": ["machining", "prove-out", "zerspan", "\\bcnc\\b", "\\bfräs", "\\bdreh(en|teil)", "\\bmilling\\b", "grinding", "\\bprototyp", "special process"],
+    "assembly": ["assembl", "montage", "baugruppe"],
+    "inspection": ["\\bfai\\b", "first article", "inspection", "prüf(ung|en|mittel)", "\\btesting\\b", "\\btests?\\b", "gd&t", "messtechnik", "quality assurance", "qualitätssicherung", "process validation"],
+    "quality": ["quality", "qualität"],
+    "root_cause": ["root[- ]cause", "\\bcapa\\b", "problem[- ]?solving", "problemlös", "ursachenanalyse", "fehleranalyse", "corrective"],
+    "improvement": ["kaizen", "continual improvement", "continuous improvement", "\\blean\\b", "optimi[sz](ation|e|ing) (of )?process", "process (improvement|optimi[sz]ation)", "prozessoptimierung", "verbesser", "possible improvements", "improve (product|process)", "reduced process time"],
+    "procurement": ["procure", "purchas", "einkauf", "beschaffung", "supplier", "lieferant", "vendor", "supply chain", "material supply", "materialversorgung", "cost optimi[sz]ation", "negotiated costs"],
+    "sap": ["\\bsap\\b", "\\berp\\b", "material stock", "warenwirtschaft", "master data", "stammdaten"],
+    "aerospace": ["aerospace", "aircraft", "aviation", "luftfahrt", "flugzeug"]
+  },
+  "tools": {
+    "Microsoft Excel / Office": "\\bexcel\\b|ms[- ]office|microsoft office",
+    "Python": "\\bpython\\b",
+    "VBA": "\\bvba\\b",
+    "Power BI": "power ?bi",
+    "MATLAB": "\\bmatlab\\b",
+    "SolidWorks": "solid ?works",
+    "Solid Edge": "solid ?edge",
+    "Creo": "\\bcreo\\b",
+    "AutoCAD": "auto ?cad",
+    "Inventor": "\\binventor\\b",
+    "PDM / PLM software": "\\bpdm\\b|\\bplm\\b",
+    "Minitab": "\\bminitab\\b",
+    "CATIA": "\\bcatia\\b",
+    "Siemens NX": "siemens nx|\\bnx\\b",
+    "SAP": "\\bsap\\b"
+  }
+}

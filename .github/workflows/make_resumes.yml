@@ -1,0 +1,49 @@
+# Makes a resume for each job in the master sheet that has none, saves it to Drive and links it in the sheet.
+# Setup: resume_builder/README.md. Logs of a public repository are public, so no resume is logged or uploaded here.
+name: Make resumes
+
+on:
+  workflow_dispatch:
+  # Every morning after new jobs are added at 8:23: 8:53 in Berlin in winter, 9:53 in summer.
+  schedule:
+    - cron: '53 7 * * *'
+  # Run only the tests when a pull request changes the script.
+  pull_request:
+    paths:
+      - "resume_builder/**"
+      - tests/test_resume_builder.py
+      - .github/workflows/make_resumes.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: make-resumes-${{ github.event_name == 'pull_request' && github.ref || 'sheet' }}
+
+jobs:
+  resumes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: resume_builder/requirements.txt
+      - run: pip install -r resume_builder/requirements.txt
+      - name: Install LibreOffice and the resume font
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends libreoffice-writer-nogui fonts-crosextra-carlito
+      - name: Test
+        if: github.event_name == 'pull_request'
+        run: python -m unittest tests.test_resume_builder
+      - name: Make the missing resumes
+        if: github.event_name != 'pull_request'
+        env:
+          RESUME_SHEET_URL: ${{ secrets.RESUME_SHEET_URL }}
+          RESUME_SHEET_KEY: ${{ secrets.RESUME_SHEET_KEY }}
+        run: python -m resume_builder.github_run
