@@ -132,6 +132,17 @@ class ResumeBuilderTest(unittest.TestCase):
         self.assertEqual(main(["--profile", str(self.dir), "--title", "Einkauf", "--company", "C", "--advert", str(advert), "--out", str(self.dir)]), 0)
         self.assertEqual(len(PdfReader(next(self.dir.glob("*.pdf"))).pages), 1)
 
+    def test_setup_problems_are_named(self):
+        web_app, key = "https://script.google.com/macros/s/AKfycb_x-1/exec", "0a" * 32
+        self.assertEqual(github_run.setup_problem(web_app, key), "")
+        self.assertIn("swapped", github_run.setup_problem(key, web_app))
+        self.assertIn("RESUME_SHEET_KEY", github_run.setup_problem(web_app, "short"))
+        for url, name in ((web_app[:-4] + "dev", "/dev"), ("https://docs.google.com/spreadsheets/d/1/edit", "sheet"),
+                          ("https://script.google.com/home/projects/1/edit", "editor"), ("AKfycb_x-1", "deployment ID")):
+            self.assertIn(name, github_run.setup_problem(url, key))
+        page = mock.Mock(url="https://accounts.google.com/x", status_code=200, text="")
+        self.assertIn("Anyone", github_run.page_problem(page))
+
     @unittest.skipUnless(find_office(), "LibreOffice is not installed")
     def test_run_fills_only_open_jobs(self):
         job = lambda row, status, link: {"row": row, "title": "Einkauf", "company": "Example", "status": status, "link": link}
