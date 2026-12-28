@@ -134,12 +134,14 @@ class ResumeBuilderTest(unittest.TestCase):
 
     def test_setup_problems_are_named(self):
         web_app, key = "https://script.google.com/macros/s/AKfycb_x-1/exec", "0a" * 32
-        self.assertEqual(github_run.setup_problem(web_app, key), "")
-        self.assertIn("swapped", github_run.setup_problem(key, web_app))
-        self.assertIn("RESUME_SHEET_KEY", github_run.setup_problem(web_app, "short"))
+        self.assertEqual(github_run.url_problem(web_app, key), "")
+        self.assertIn("swapped", github_run.url_problem(key, web_app))
+        self.assertEqual(github_run.key_problem(key), "")
+        self.assertIn("deployment ID", github_run.key_problem("AKfycb_x-1"))
+        self.assertIn("extra text", github_run.key_problem("key: " + key))
         for url, name in ((web_app[:-4] + "dev", "/dev"), ("https://docs.google.com/spreadsheets/d/1/edit", "sheet"),
                           ("https://script.google.com/home/projects/1/edit", "editor"), ("AKfycb_x-1", "deployment ID")):
-            self.assertIn(name, github_run.setup_problem(url, key))
+            self.assertIn(name, github_run.url_problem(url, key))
         page = mock.Mock(url="https://accounts.google.com/x", status_code=200, text="")
         self.assertIn("Anyone", github_run.page_problem(page))
 

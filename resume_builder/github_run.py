@@ -26,8 +26,8 @@ class SheetError(RuntimeError):
     pass
 
 
-def setup_problem(url, key):
-    """What is wrong with the two secrets, as far as their form shows. Never repeats their content."""
+def url_problem(url, key):
+    """What is wrong with the address, as far as its form shows. Never repeats a secret."""
     if re.fullmatch(r"[0-9a-f]{64}", url) and key.startswith("http"):
         return "The two secrets are swapped: RESUME_SHEET_URL holds the key and RESUME_SHEET_KEY holds the address."
     if not re.fullmatch(r"https://script\.google\.com/(a/)?macros/(\S+/)?s/[\w-]+/exec", url):
@@ -44,9 +44,21 @@ def setup_problem(url, key):
         else:
             found = "something else"
         return f"RESUME_SHEET_URL holds {found}. It needs the web app URL, which ends in /exec."
-    if not re.fullmatch(r"[0-9a-f]{64}", key):
-        return "RESUME_SHEET_KEY is not the key that setup() shows: 64 letters and digits, without spaces or quotes."
     return ""
+
+
+def key_problem(key):
+    if re.fullmatch(r"[0-9a-f]{64}", key):
+        return ""
+    if re.fullmatch(r"AKfy[\w-]+", key):
+        found = "the deployment ID"
+    elif key.startswith("http"):
+        found = "a web address"
+    elif re.search(r"[0-9a-f]{64}", key):
+        found = "extra text around the key"
+    else:
+        found = "something else"
+    return f"RESUME_SHEET_KEY holds {found}. It needs only the key that setup() shows: 64 letters and digits."
 
 
 def page_problem(response):
@@ -127,10 +139,13 @@ def main():
     if not (url and key):
         print("::notice::Setup is not finished: add RESUME_SHEET_URL and RESUME_SHEET_KEY (see resume_builder/README.md).")
         return 0
-    problem = setup_problem(url, key)
+    problem = url_problem(url, key)
     if problem:
         print(f"::error::{problem}")
         return 1
+    if key_problem(key):
+        # Go on: the answer shows whether the web app has a problem of its own.
+        print(f"::error::{key_problem(key)}")
     if not find_office():
         print("LibreOffice is missing")
         return 1
