@@ -36,20 +36,34 @@ def get(url,params=None):
  r.raise_for_status()
  return r
 
-def workday(board,limit=100):
+def polite(call,*args,**kwargs):
+ """One request; if the site says it is too busy (429), wait as long as it asks, up to a minute, and try once more."""
+ r=call(*args,**kwargs)
+ if r.status_code==429:
+  wait=r.headers.get("Retry-After","")
+  time.sleep(min(int(wait),60) if wait.isdigit() else 30)
+  r=call(*args,**kwargs)
+ r.raise_for_status()
+ return r
+
+def workday(board,limit=40):
  """Student jobs from an employer's public Workday career site. board: "<tenant>.<data centre>:<site>"."""
  host,site=board.split(":",1); base=f"https://{host}.myworkdayjobs.com/wday/cxs/{host.split('.')[0]}/{site}"
  out=[]; seen=set()
  for query in ("Werkstudent","Working Student"):
   for offset in range(0,limit,20):
-   r=requests.post(f"{base}/jobs",json={"appliedFacets":{},"limit":20,"offset":offset,"searchText":query},
+   r=polite(requests.post,f"{base}/jobs",json={"appliedFacets":{},"limit":20,"offset":offset,"searchText":query},
                    headers={"User-Agent":"PersonalJobTracker/1.0","Accept":"application/json"},timeout=(8,20))
-   r.raise_for_status(); page=r.json().get("jobPostings") or []
+   page=r.json().get("jobPostings") or []
    for j in page:
     path,title=j.get("externalPath") or "",j.get("title") or ""
     if not path or path in seen or not STUDENT_ROLES.search(normalize_title(title)):continue
     seen.add(path)
-    info=get(base+path).json().get("jobPostingInfo") or {}
+    # Read only adverts that can be in reach; "2 Locations" does not say where, so read those too.
+    where=j.get("locationsText") or ""
+    if not commute_area(where) and not re.search(r"\d+ (?:locations|standorte)",where,re.I):continue
+    time.sleep(1)
+    info=polite(requests.get,base+path,headers={"User-Agent":"PersonalJobTracker/1.0","Accept":"application/json"},timeout=(8,20)).json().get("jobPostingInfo") or {}
     description=clean(info.get("jobDescription") or "")
     location=", ".join([info.get("location") or j.get("locationsText") or ""]+list(info.get("additionalLocations") or []))
     # "Working Student (f/m/d)" alone says nothing about the work, so name the field the advert gives.
@@ -58,8 +72,8 @@ def workday(board,limit=100):
      if field:title=f"{title} - {field.group(0)}"
     url=info.get("externalUrl") or f"https://{host}.myworkdayjobs.com/{site}{path}"
     out.append((title,location+(", Germany" if commute_area(location) else ""),url,description))
-    time.sleep(.25)
    if len(page)<20:break
+   time.sleep(1)
  return out
 
 def fetch(row):

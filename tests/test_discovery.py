@@ -27,13 +27,13 @@ class DiscoveryTests(unittest.TestCase):
  def test_workday(self):
   from main import workday
   class Reply:
-   def __init__(self,data):self.data=data
+   def __init__(self,data,status_code=200):self.data,self.status_code,self.headers=data,status_code,{"Retry-After":"5"}
    def raise_for_status(self):pass
    def json(self):return self.data
-  posts=[{"title":"Working Student (f/m/d)","externalPath":"/job/Dahlewitz/a_JR1"},{"title":"Senior Engineer","externalPath":"/job/Dahlewitz/b_JR2"},
-         {"title":"Werkstudent Marketing","externalPath":"/job/Dahlewitz/c_JR3"}]
+  posts=[{"title":"Working Student (f/m/d)","locationsText":"Dahlewitz","externalPath":"/job/Dahlewitz/a_JR1"},{"title":"Senior Engineer","locationsText":"Dahlewitz","externalPath":"/job/Dahlewitz/b_JR2"},
+         {"title":"Werkstudent Marketing","locationsText":"Dahlewitz","externalPath":"/job/Dahlewitz/c_JR3"}]
   info={"jobPostingInfo":{"location":"Dahlewitz","jobDescription":"<p>Placement in Manufacturing Engineering</p>","externalUrl":"https://x.example/a_JR1"}}
-  with patch("main.requests.post",return_value=Reply({"jobPostings":posts})),patch("main.get",return_value=Reply(info)),patch("main.time.sleep"):
+  with patch("main.requests.post",side_effect=[Reply({},429),Reply({"jobPostings":posts}),Reply({})]),patch("main.requests.get",return_value=Reply(info)),patch("main.time.sleep"):
    rows=workday("example.wd3:Students")
   self.assertEqual(len(rows),2)
   title,location,url,description=rows[0]
