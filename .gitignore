@@ -24,5 +24,8 @@ job_database.csv
 output/
 generated_resumes/
 
+# Your own CV facts
+profile/
+
 # Notebook files
 .ipynb_checkpoints/
