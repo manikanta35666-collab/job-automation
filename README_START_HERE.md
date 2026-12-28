@@ -34,7 +34,7 @@ Snapshot: production release `V17.2` (commit 466540c2), 21 Dec 2026, plus the li
 | `deployment/production_control.example.json` | Template for the production pin. Copy it to `deployment/production_control.json` on `main`. |
 | `deployment/v12/` | The pipeline: `simple_screen.py` (screening and Review Queue), `intake_v15.py`, `fit_v15.py`, `approved_only.py` (resume generation and spend caps), `method_e*.py` / `unified_writer.py` (resume writer), `quality.py` (reviewer), `approval_publish.py` (PDF upload) |
 | `job_boards.py`, `jd_extraction.py`, `jd_quality.py`, `geography.py`, `job_filter.py` | Discovery, job-description extraction and filtering |
-| `resume_builder/` | Tailors a one-page CV to one advert, without keys or AI. See `resume_builder/README.md`. |
+| `resume_builder/` | "Make resumes" workflow: a one-page resume for each job in the master sheet, saved to Drive, without an AI key. See `resume_builder/README.md`. |
 | `documents/`, `templates/` | PDF resume generator (HTML/CSS template) |
 | `ai/` | LLM client helpers |
 | `tests/`, `deployment/v12/test_*.py` | Tests |

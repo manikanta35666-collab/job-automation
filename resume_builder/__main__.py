@@ -5,10 +5,9 @@ import re
 import sys
 from pathlib import Path
 
+from .adverts import MIN_TEXT, read_advert
 from .render import render
-from .tailor import ProfileError, clean_company, clean_title, load_profile, tailor
-
-MIN_ADVERT = 300
+from .tailor import ProfileError, clean_company, clean_title, has_real_name, load_profile, tailor
 
 
 def read_sheet_row(path, row):
@@ -22,24 +21,9 @@ def read_sheet_row(path, row):
     return title, record.get("Company", ""), record.get("Advert link", "")
 
 
-def fetch_advert(url):
-    import requests
-    from bs4 import BeautifulSoup
-    if not re.match(r"https?://", url):
-        raise ValueError("This row has no advert link. Save the advert text to a file and use --advert.")
-    try:
-        response = requests.get(url, timeout=30, headers={"User-Agent": "Mozilla/5.0"})
-        response.raise_for_status()
-    except requests.RequestException as error:
-        raise ValueError(f"Could not open the advert ({error}). Save its text to a file and use --advert.") from error
-    soup = BeautifulSoup(response.content, "html.parser")
-    for tag in soup(["script", "style", "nav", "header", "footer", "noscript"]):
-        tag.decompose()
-    return soup.get_text("\n", strip=True)
-
-
 def file_name(resume):
-    words = f"CV {resume.person['name']} {clean_company(resume.company)} {clean_title(resume.title)}"
+    company = clean_company(resume.company) if has_real_name(resume.company) else ""
+    words = f"CV {resume.person['name']} {company} {clean_title(resume.title)}"
     return re.sub(r"[^\w]+", "_", words).strip("_")[:120]
 
 
@@ -63,8 +47,8 @@ def main(argv=None):
             title, company = title or sheet_title, company or sheet_company
         if not (title and company):
             parser.error("give --sheet and --row, or --title and --company")
-        advert = args.advert.read_text(encoding="utf-8") if args.advert else fetch_advert(link)
-        if len(advert) < MIN_ADVERT:
+        advert = args.advert.read_text(encoding="utf-8") if args.advert else read_advert(link)[0]
+        if len(advert) < MIN_TEXT:
             raise ValueError("The advert text is too short to tailor to. Save the full text to a file and use --advert.")
         resume = tailor(load_profile(args.profile), title, company, advert)
         docx = args.out / (file_name(resume) + ".docx")

@@ -53,6 +53,7 @@ class Resume:
 
 
 def load_profile(folder):
+    """The profile from its three files; resume_profile.json in Drive holds the same three parts."""
     folder = Path(folder)
     names = {"profile": "master_profile.json", "facts": "confirmed_facts.json", "settings": "resume_settings.json"}
     data = {}
@@ -87,10 +88,24 @@ def fact_text(fact, settings):
     return None if fact.get("status") == "needs_confirmation" else fact["text"]
 
 
+GENERIC = re.compile(
+    r"\b(werkstudent\w*|working student|student\w*|internship|praktik\w*|paid|master|thesis|in|innen|s|gesucht)\b|[\W_]", re.I)
+
+
 def clean_title(title):
     title = re.sub(r"\([^)]*\)|\b[mwfdx]\s*[/|-]\s*[mwfdx]\s*[/|-]\s*[mwfdx]\b", " ", title)
-    title = re.split(r"\s[–|-]\s|,", title)[0]
-    return re.sub(r"\s+", " ", title).strip(" -–")
+    parts = [re.sub(r"\s+", " ", p).strip(" -–!") for p in re.split(r"\s[–|-]\s|,", title)]
+    parts = [p for p in parts if p] or [title.strip()]
+    if len(parts) > 1 and not GENERIC.sub("", parts[0]):
+        # "Working Student – Service Engineering": the first part alone does not name the job.
+        kind = "" if GENERIC.sub("", parts[1]) != re.sub(r"[\W_]", "", parts[1]) else parts[0].split(" / ")[0] + " "
+        return kind + parts[1]
+    return parts[0]
+
+
+def has_real_name(company):
+    """Job boards sometimes give a web address or account name instead of the employer."""
+    return bool(company) and not re.search(r"\.\w{2,}$|\d$", company)
 
 
 def clean_company(company):
@@ -106,7 +121,10 @@ def build_summary(settings, weights, title, company):
     order = list(phrases)
     chosen = sorted((t for t in order if weights.get(t)), key=lambda t: (-weights[t], order.index(t)))[:4]
     chosen += [t for t in settings["default_topics"] if t not in chosen][:max(0, 3 - len(chosen))]
-    return settings["summary"].format(strengths=join([phrases[t] for t in chosen]),
+    template = settings["summary"]
+    if not has_real_name(company):
+        template = template.replace(" at {company}", "")
+    return template.format(strengths=join([phrases[t] for t in chosen]),
                                       title=clean_title(title), company=clean_company(company))
 
 

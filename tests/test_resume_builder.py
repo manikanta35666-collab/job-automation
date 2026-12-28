@@ -2,10 +2,13 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from docx import Document
 
 from resume_builder.__main__ import main, read_sheet_row
+from resume_builder import github_run
+from resume_builder.adverts import AdvertError, from_page, host_of
 from resume_builder.render import find_office, write_docx
 from resume_builder.tailor import clean_company, clean_title, language_notes, load_profile, tailor
 
@@ -88,7 +91,24 @@ class ResumeBuilderTest(unittest.TestCase):
 
     def test_names(self):
         self.assertEqual(clean_title("Working Student EUV Engineering – Analysis (no internship)"), "Working Student EUV Engineering")
+        self.assertEqual(clean_title("Working Student / Internship (f/m/d) – Service Engineering"), "Working Student Service Engineering")
+        self.assertEqual(clean_title("Werkstudenten gesucht! - Praktikum (m/w/d) in der Montage!"), "Praktikum in der Montage")
         self.assertEqual(clean_company("Example Technik GmbH & Co. KG"), "Example Technik")
+
+    def test_web_address_is_not_used_as_employer(self):
+        resume = tailor(load_profile(self.dir), "Werkstudent Einkauf", "careers.example.com", BUYING)
+        self.assertIn("Applying for Werkstudent Einkauf.", resume.summary)
+
+    def test_structured_advert_is_preferred(self):
+        data = {"@graph": [{"@type": "JobPosting", "description": "&lt;p&gt;" + BUYING + "&lt;/p&gt;", "hiringOrganization": {"name": "Example"}}]}
+        page = f'<p>Other jobs</p><script type="application/ld+json">{json.dumps(data)}</script>'
+        text, employer = from_page(page)
+        self.assertEqual((text, employer), (BUYING.strip(), "Example"))
+
+    def test_sites_that_refuse_robots_are_not_opened(self):
+        for url in ("https://de.linkedin.com/jobs/view/1", "", "ftp://example.com"):
+            with self.assertRaises(AdvertError):
+                host_of(url)
 
     def test_sheet_rows_use_sheet_numbers(self):
         path = self.dir / "jobs.csv"
@@ -111,6 +131,25 @@ class ResumeBuilderTest(unittest.TestCase):
         advert.write_text(BUYING, encoding="utf-8")
         self.assertEqual(main(["--profile", str(self.dir), "--title", "Einkauf", "--company", "C", "--advert", str(advert), "--out", str(self.dir)]), 0)
         self.assertEqual(len(PdfReader(next(self.dir.glob("*.pdf"))).pages), 1)
+
+    @unittest.skipUnless(find_office(), "LibreOffice is not installed")
+    def test_run_fills_only_open_jobs(self):
+        job = lambda row, status, link: {"row": row, "title": "Einkauf", "company": "Example", "status": status, "link": link}
+        sheet = mock.Mock()
+        sheet.ask.side_effect = lambda action, **data: {
+            "list": {"profile": load_profile(self.dir), "jobs": [job(2, "", "good"), job(3, "Skip", "good"), job(4, "", "gone")]},
+        }.get(action, {"saved": True})
+
+        def read(link, session):
+            if link == "gone":
+                raise AdvertError("the advert is no longer online")
+            return BUYING, ""
+
+        with mock.patch.object(github_run, "read_advert", read):
+            self.assertEqual(github_run.run(sheet), 0)
+        calls = [(c.args[0], c.kwargs.get("row")) for c in sheet.ask.call_args_list]
+        self.assertEqual(calls, [("list", None), ("save", 2), ("note", 4)])
+        self.assertTrue(sheet.ask.call_args_list[1].kwargs["pdf"].startswith("JVBERi0"))
 
 
 if __name__ == "__main__":
