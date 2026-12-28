@@ -4,7 +4,7 @@ from deployment.v12 import simple_screen as screen, daily_auto as auto, intake_v
 from deployment.v12.history_guard import related_history
 from vacancy_identity import exact_keys
 
-def job(jid="j",company="Acme",title="Product Manager",source="freehire-summary",url="https://startup.jobs/product-manager-123",description="We are hiring a product manager for our team."):
+def job(jid="j",company="Acme",title="Working Student Manufacturing",source="freehire-summary",url="https://startup.jobs/product-manager-123",description="We are hiring a working student for our production team."):
     return {"Job ID":jid,"Company":company,"Title":title,"Location":"Berlin, Germany",
             "Source":source,"URL":url,"Job description":description,"Application status":"Not applied",
             "Last seen UTC":datetime.now(timezone.utc).isoformat()}
@@ -19,17 +19,17 @@ class ManualLane(unittest.TestCase):
         fields,_=intake.fit_display(j,{},status,{})
         self.assertIn("generic resume possible",fields[1]);self.assertEqual(fields[0],"")
     def test_applied_alias_suppresses_summary(self):
-        j=job(company="Scalable GmbH",title="Technical Product Manager - Core developer platform (m/f/x)")
+        j=job(company="Scalable GmbH",title="Working Student Production Engineering - Machining (m/f/x)")
         hist={"old":{"Company":"Scalable Capital","Title":j["Title"],"Application Status":"Applied"}}
         self.assertIn("duplicate review",screen.classify_all({"j":j},hist,{})["j"].lower())
     def test_prior_queue_applied_suppresses_alternate(self):
-        old=job("old","Bjak","Product Manager - AI Investing","LinkedIn (Apify)","https://www.linkedin.com/jobs/view/123")
-        new=job("new","Bjak","Product Manager - AI Investing")
+        old=job("old","Bjak","Working Student Production - Assembly","LinkedIn (Apify)","https://www.linkedin.com/jobs/view/123")
+        new=job("new","Bjak","Working Student Production - Assembly")
         r=screen.classify_all({"old":old,"new":new},{},{},{"old":{"Your decision":"Applied"}})
         self.assertIn("prior owner decision",r["new"])
     def test_distinct_roles_not_suppressed(self):
-        j=job(company="Bjak",title="Product Manager - Platform")
-        hist={"old":{"Company":"Bjak","Title":"Product Manager - AI Investing","Application Status":"Applied"}}
+        j=job(company="Bjak",title="Working Student Production - Machining")
+        hist={"old":{"Company":"Bjak","Title":"Working Student Production - Assembly","Application Status":"Applied"}}
         self.assertTrue(screen.review_visible(screen.classify_all({"j":j},hist,{})["j"]))
     def test_linkedin_slug_and_id(self):
         a=job(url="https://www.linkedin.com/jobs/view/product-manager-at-acme-123456?trackingId=abc")

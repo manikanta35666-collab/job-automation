@@ -16,9 +16,9 @@ sys.path.insert(0, str(ROOT))
 from deployment.v12 import hybrid  # noqa: E402
 from experiments.local_eval import eligibility_scan  # noqa: E402
 
-PM_JD = ("We are looking for a Product Manager to own the roadmap of our B2B SaaS platform in Berlin.\n"
-         "You run product discovery and customer interviews, define KPIs and A/B tests.\n"
-         "Agile delivery and backlog management; cross-functional stakeholder management; SQL.\n"
+STUDENT_JD = ("We are looking for a Working Student for manufacturing engineering in Berlin.\n"
+         "You design fixtures in Siemens NX and support process planning for CNC machining.\n"
+         "Root cause analysis and quality inspection on the shop floor.\n"
          "Fluent English required.\n")
 
 
@@ -101,7 +101,7 @@ class Client:
         return {"day_usd": self.day}
 
 
-def build(mode="hybrid", reqs=None, layers=None, policy=None, jd=PM_JD, title="Product Manager", critical=False):
+def build(mode="hybrid", reqs=None, layers=None, policy=None, jd=STUDENT_JD, title="Working Student Manufacturing", critical=False):
     paid = []
     ma = make_ma()
     p = make_p(ma, paid)
@@ -199,7 +199,7 @@ class TestFallbackPolicy(unittest.TestCase):
         self.assertTrue(env.pipe._v12["fallback"]["reason"].startswith("not_promising"))
 
     def test_no_paid_when_eligibility_blocker_found(self):
-        jd = PM_JD + "Fluent German (C1) is mandatory.\n"
+        jd = STUDENT_JD + "Fluent German (C1) is mandatory.\n"
         reqs = PROF + [R(3, "mandatory", "language", "Fluent German (C1) is mandatory.", "missing")]
         env = build("hybrid", reqs, jd=jd)
         d = env.pipe.match(env.job, env.pipe._v12["packet"])
@@ -236,7 +236,7 @@ class TestV121Policy(unittest.TestCase):
         self.assertTrue(env.pipe._v12["fallback"]["reason"].startswith("2_professional_unknown"))
 
     def test_experience_shortfall_permits_evaluation_but_keeps_missing_and_review(self):
-        jd = PM_JD + "7+ years of product management experience.\n"
+        jd = STUDENT_JD + "7+ years of product management experience.\n"
         reqs = PROF + [R(3, "mandatory", "seniority", "7+ years of product management experience.", "missing")]
         env = build("hybrid", reqs, jd=jd)
         # the local matcher marks the shortfall with the P-EXPERIENCE profile fact
@@ -250,7 +250,7 @@ class TestV121Policy(unittest.TestCase):
         self.assertEqual(d["v12"]["eligibility_status"], "blocker_found")     # still a missing mandatory requirement
 
     def test_german_blocker_still_prevents_paid_evaluation(self):
-        jd = PM_JD + "Fluent German (C1) is mandatory.\n"
+        jd = STUDENT_JD + "Fluent German (C1) is mandatory.\n"
         reqs = PROF + [R(3, "mandatory", "language", "Fluent German (C1) is mandatory.", "missing")]
         env = build("hybrid", reqs, jd=jd)
         env.pipe.match(env.job, env.pipe._v12["packet"])
@@ -263,7 +263,7 @@ class TestV121Policy(unittest.TestCase):
         env.pipe.match(env.job, env.pipe._v12["packet"])
         self.assertEqual(env.paid, ["job_match_v951"])
         env2 = build("hybrid", PROF + [R(3, "mandatory", "language", "Fluent German (C1) is mandatory.", "missing")],
-                     jd=PM_JD + "Fluent German (C1) is mandatory.\n")
+                     jd=STUDENT_JD + "Fluent German (C1) is mandatory.\n")
         env2.rt.force_ids.add(env2.job["Job ID"])
         env2.pipe.match(env2.job, env2.pipe._v12["packet"])
         self.assertEqual(env2.paid, [])                                       # safeguards still apply
@@ -309,7 +309,7 @@ class TestV122Budget(unittest.TestCase):
 
 class TestGate(unittest.TestCase):
     def test_apply_with_unresolved_work_authorization_goes_to_review(self):
-        jd = PM_JD + "You must hold a valid work permit for Germany.\n"
+        jd = STUDENT_JD + "You must hold a valid work permit for Germany.\n"
         reqs = [R(1, "mandatory", "product", "own the roadmap", "direct"),
                 R(2, "mandatory", "authorization", "You must hold a valid work permit for Germany.", "unknown")]
         env = build("local", reqs, jd=jd)

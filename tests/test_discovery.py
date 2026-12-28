@@ -32,8 +32,8 @@ class DiscoveryTests(unittest.TestCase):
   self.assertEqual(jd_hash("Hello  WORLD"),jd_hash("Hello world"))
   self.assertNotEqual(jd_hash("German B1"),jd_hash("German C1"))
  def test_role(self):
-  self.assertEqual(classify_role("Technical Product Manager"),"Primary")
-  self.assertEqual(classify_role("Product Manager Intern"),"Excluded")
+  self.assertEqual(classify_role("Werkstudent Fertigung"),"Primary")
+  self.assertEqual(classify_role("Praktikum Fertigung"),"Excluded")
  def test_arbeitnow_max_pages(self):
   class Resp:
    def __init__(self,n):self.n=n
@@ -68,38 +68,67 @@ class GeographyRoleTests(unittest.TestCase):
   self.assertEqual(location_fit("Remote","We can hire in Germany"),"Remote eligibility review")
   self.assertEqual(location_fit("Remote Canada","German customers"),"")
  def test_primary_titles(self):
-  for x in ["Product Manager","Senior Product Manager","Technical Product Manager","AI Product Manager","Platform Product Manager","Data Product Manager","Growth Product Manager","Digital Product Manager","Mobile Product Manager","B2B Product Manager","SaaS Product Manager","Product Owner","Technical Product Owner","Senior Product Owner","Associate Product Manager","Product Manager, AI","Product-Manager","Product-Owner","Produktmanager","Produktmanagerin","Produktmanagement","Product Managerin","Product Manager (m/w/d)","Product Manager – Platform"]:
+  for x in ["Werkstudent (m/w/d) Produktion","Werkstudent/-in Fertigungsplanung","Werkstudent:in Konstruktion","Werkstudentin Qualitätssicherung","Werkstudierende Montageplanung","Working Student Manufacturing Engineering (f/m/d)","Working Student - CAD Design","Working Student Quality Management","Working Student (m/w/d) Process Engineering","Studentische Hilfskraft Produktionstechnik","Studentische*r Mitarbeiter*in Maschinenbau","Praktikant / Werkstudent Arbeitsvorbereitung","Werkstudent Vorrichtungsbau","Working Student Aerospace Assembly"]:
    with self.subTest(title=x):self.assertEqual(classify_role(x),"Primary")
  def test_secondary_titles(self):
-  for x in ["Program Manager","Programme Manager","Technical Program Manager","AI Program Manager","Product Operations Manager","Product Ops Manager","Product Strategy Manager","Product Lead","Technical Product Lead","Founder's Office","Founders Office","Founder's Associate","Founder Associate","Chief of Staff","Product Enablement Manager","Product Strategist","Product Specialist","Product Analyst","Product Delivery Manager","Technical Project Manager","Digital Transformation Manager","Innovation Manager","Business Operations Manager","Strategy & Operations Manager","Strategy and Operations Manager","Venture Development Manager","Product Consultant","Technischer Projektmanager","Digitalisierungsmanager","Produktanalyst"]:
+  for x in ["Werkstudent Supply Chain","Working Student Hardware Engineering","Werkstudent Technischer Einkauf","Werkstudent Logistik","Working Student Operations","Werkstudent Ingenieurwesen","Working Student Software for CNC Machining"]:
    with self.subTest(title=x):self.assertEqual(classify_role(x),"Secondary")
- def test_stretch_titles(self):
-  for x in ["Head of Product","Director of Product","Product Director","Group Product Manager","Principal Product Manager","Staff Product Manager","Lead Product Manager","VP Product","Chief Product Officer"]:
-   with self.subTest(title=x):self.assertEqual(classify_role(x),"Stretch")
  def test_excluded_titles(self):
-  for x in ["Product Manager Intern","Product Management Internship","Working Student Product Management","Werkstudentin Produktmanagement","Product Marketing Manager","Product Designer","UX Designer","Product Manager Trainee","Graduate Programme Manager","Software Engineer","Account Executive"]:
+  for x in ["Manufacturing Engineer","Produktionsmitarbeiter","Internship Production","Duales Studium Maschinenbau","Werkstudent Marketing","Working Student Software Quality Assurance","Working Student Video Production","Werkstudent Vertrieb","Working Student Product Management","Werkstudent IT Operations","Werkstudent (m/w/d)",""]:
    with self.subTest(title=x):self.assertEqual(classify_role(x),"Excluded")
- def test_adjacent_priority(self):
-  from job_filter import score_job
-  self.assertEqual(score_job("Strategy & Operations Manager","Berlin","English SaaS platform product management")["Priority"],"Low")
 
+class CommuteTests(unittest.TestCase):
+ def test_areas(self):
+  from geography import commute_area,UNVERIFIED
+  for area,places in {"Berlin":["Berlin","Berlin, Germany","10115 Berlin","Munich, Berlin","Berlin-Adlershof","Berlin (Hybrid)","Berlin, Berlin, Germany"],
+                      "Near Berlin":["Potsdam","Hennigsdorf, Brandenburg, Germany","Schönefeld","Grünheide (Mark)","Bernau bei Berlin","Brandenburg an der Havel","Ludwigsfelde, DE","Berlin-Brandenburg"],
+                      UNVERIFIED:["Remote","Germany","Remote, Germany",""],
+                      "":["Munich","Hamburg, Germany","Cottbus, Brandenburg","Leipzig","Paris, France"]}.items():
+   for x in places:
+    with self.subTest(location=x):self.assertEqual(commute_area(x),area)
+ def test_towns_are_in_germany(self):
+  for x in ["Hennigsdorf","Grünheide (Mark)","Dahlewitz","Fürstenwalde/Spree","Adlershof"]:
+   with self.subTest(location=x):self.assertEqual(location_fit(x),"Germany")
+
+GERMAN_AD=("Wir suchen dich als Werkstudent für die Fertigung. Deine Aufgaben: Du unterstützt uns bei der Planung von Vorrichtungen und der Montage. "
+           "Dein Profil: Du studierst Maschinenbau und hast erste Erfahrung mit CAD. Wir bieten dir ein Team, das sich auf dich freut. ")
 
 class LocalScoreTests(unittest.TestCase):
- def test_relevant_beats_adjacent(self):
+ def score(self,*a):
   from local_scoring import score_local
-  a=score_local("AI Product Manager","Berlin","English SaaS APIs and AI agents. Product roadmap, customer research, agile delivery, KPIs, revenue.")
-  b=score_local("Business Operations Manager","Berlin","English office administration.")
-  self.assertGreater(a["Relevance score"],b["Relevance score"])
-  self.assertEqual(a["Priority"],"High")
-  self.assertEqual(b["Priority"],"Low")
+  return score_local(*a)
+ def test_relevant_beats_related(self):
+  a=self.score("Working Student Manufacturing Engineering","Berlin","English team. Siemens NX fixtures, CNC machining, process planning, root cause analysis, lean production.")
+  b=self.score("Working Student Operations","Potsdam","English office administration.")
+  self.assertEqual(a["Priority"],"High");self.assertGreater(a["Relevance score"],b["Relevance score"])
  def test_repeat_synonyms(self):
-  from local_scoring import score_local
-  a=score_local("Product Manager","Berlin","English SaaS API")
-  b=score_local("Product Manager","Berlin","English SaaS SaaS SaaS API API API")
+  a=self.score("Werkstudent Fertigung","Berlin","English CAD");b=self.score("Werkstudent Fertigung","Berlin","English CAD CAD NX CATIA")
   self.assertEqual(a["Relevance score"],b["Relevance score"])
- def test_remote_and_language_review(self):
-  from local_scoring import score_local
-  self.assertEqual(score_local("Product Manager","Remote EMEA","English SaaS")["Priority"],"Manual review")
-  self.assertEqual(score_local("Product Manager","Berlin","Fluent German required.")["Priority"],"Manual review")
+ def test_review_cases(self):
+  self.assertEqual(self.score("Werkstudent Fertigung","Remote Germany","English CAD")["Priority"],"Manual review")
+  self.assertEqual(self.score("Werkstudent Fertigung","Berlin","Fluent German required.")["Priority"],"Manual review")
+  r=self.score("Werkstudent Fertigung","Berlin",GERMAN_AD)
+  self.assertEqual((r["Priority"],r["Language flag"]),("Manual review","Review - advert written in German"))
+
+class ScreenTests(unittest.TestCase):
+ def status(self,location="Berlin",text=GERMAN_AD*4,title="Werkstudent Fertigung"):
+  from deployment.v12.simple_screen import screen
+  return screen({"Title":title,"Company":"Example","Location":location,"URL":"https://example.com/1","Source":"arbeitsagentur","Job description":text})
+ def test_german_advert_is_shown_but_never_sent_to_the_writer(self):
+  from deployment.v12.simple_screen import eligible,review_visible
+  s=self.status();self.assertTrue(review_visible(s));self.assertFalse(eligible(s))
+ def test_blockers(self):
+  self.assertEqual(self.status(text=GERMAN_AD*4+"Fließende Deutschkenntnisse."),"Ignored: mandatory advanced German")
+  self.assertEqual(self.status(location="Munich"),"Ignored: outside the Berlin area")
+ def test_english_advert_is_suitable(self):
+  ad="Your responsibilities: you will support the manufacturing team with fixtures and process planning. Your profile: you are enrolled at a university and have experience with CAD. "
+  self.assertTrue(self.status(text=ad*6).startswith("Suitable:"))
+
+class ReportTests(unittest.TestCase):
+ def test_order_and_escaping(self):
+  from job_report import report
+  row=dict(Title="A|B",URL="https://e.com/(1)",Company="C",Location="Berlin",Priority="Medium",**{"Relevance score":"60","Language flag":"","Matched keywords":""})
+  out=report([row,dict(row,Title="Top",Priority="High",**{"Relevance score":"90"})])
+  self.assertLess(out.index("Top"),out.index("A/B"));self.assertIn("https://e.com/%281%29",out)
 
 if __name__=="__main__":unittest.main()

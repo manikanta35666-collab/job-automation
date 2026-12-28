@@ -88,7 +88,7 @@ def fingerprint(job):
 
 def screen(job):
     from job_filter import classify_role, extract_experience, SPECIALISED_DOMAINS
-    from geography import location_fit, GERMANY
+    from geography import commute_area, GERMANY, UNVERIFIED
     title, jd = str(job.get("Title","")), str(job.get("Job description",""))
     if job.get("Status")=="Vacancy closed (official source)":return "Ignored: vacancy closed (official source)"
     h=health(job)
@@ -96,8 +96,6 @@ def screen(job):
         return "Needs JD: "+h["reason"]
     jd=h["text"]
     lang=language(jd)
-    if lang=="German":
-        return "Ignored: German-language JD"
     if mandatory_german(jd):
         return "Ignored: mandatory advanced German"
     if str(job.get("Source","")).lower()=="freehire-summary":
@@ -112,18 +110,23 @@ def screen(job):
     geo=discovery_location(job)
     if not geo:
         return "Ignored: location outside Germany"
-    # Keep ambiguous region-wide remote roles in the verification queue.
+    area=commute_area(job.get("Location"))
+    if not area:
+        return "Ignored: outside the Berlin area"
+    # A German advert without an advanced-German requirement is shown for the owner to
+    # judge. It never reaches the resume writer, which works from English adverts only.
+    if lang=="German":
+        return MANUAL_PREFIX+" advert written in German; check the language level it expects"
     if lang!="English":
         return "Needs JD: English language not confirmed"
     if required_specialist_domain(jd):
         return "Needs domain review: explicit specialist experience requirement; confirm evidence before generating"
-    if SPECIALISED_DOMAINS.search(title) or re.search(r"\b(?:swine|ruminant|procurement|projekteinkauf|outside counsel|militarisation|militarization|air defence|air defense)\b",title,re.I):
-        return "Ignored: unrelated specialist domain"
     years=[int(y) for y in extract_experience(plain(jd)).split(", ") if y.isdigit()]
-    if geo!=GERMANY:
+    # Keep ambiguous region-wide remote roles in the verification queue.
+    if geo!=GERMANY or area==UNVERIFIED:
         return "Needs location: Germany employment not confirmed"
-    if role=="Stretch":
-        return "Stretch: leadership or principal role"
+    if SPECIALISED_DOMAINS.search(title):
+        return "Stretch: defence role; check nationality and security-clearance conditions"
     if role=="Secondary":
         return "Stretch: related role; review responsibilities"
     if years and max(years)>5:

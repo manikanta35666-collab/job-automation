@@ -6,7 +6,7 @@ main.fetch() produces, so main.main() filters, scores and dedupes them like ever
 Only public, unauthenticated endpoints are used, with small page budgets and pauses between requests.
 Every source fails independently: a broken or blocked board is logged and skipped, never fatal.
 """
-import html, json, logging, re, time
+import base64, html, json, logging, re, time
 from datetime import datetime, timedelta, timezone
 from bs4 import BeautifulSoup
 import requests
@@ -74,6 +74,43 @@ def _recent(ts):
         return d >= datetime.now(timezone.utc) - timedelta(days=MAX_AGE_DAYS)
     except (ValueError, OverflowError):
         return True
+
+
+# ---------------------------------------------------------------- Bundesagentur fuer Arbeit
+# Germany's largest vacancy database. The client id is the public one its own web search uses:
+# https://github.com/bundesAPI/jobsuche-api
+BA = 'https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v4'
+BA_RADIUS_KM = 50
+
+
+def arbeitsagentur(max_pages=10):
+    s, out, seen = _session(), [], set()
+    s.headers['X-API-Key'] = 'jobboerse-jobsuche'
+    for q in ('Werkstudent', 'Working Student', 'Studentische Hilfskraft'):
+        for page in range(1, max_pages + 1):
+            data = _get(s, BA + '/app/jobs', {'was': q, 'wo': 'Berlin', 'umkreis': BA_RADIUS_KM, 'veroeffentlichtseit': MAX_AGE_DAYS, 'page': page, 'size': 100}).json()
+            rows = data.get('stellenangebote') or []
+            for j in rows:
+                ref, title = j.get('refnr'), j.get('titel') or ''
+                if not ref or ref in seen or not TITLE.search(title):
+                    continue
+                seen.add(ref)
+                place = j.get('arbeitsort') or {}
+                loc = ', '.join(dict.fromkeys(str(place[k]) for k in ('ort', 'region') if place.get(k))) + ', Germany'
+                url = j.get('externeUrl') or f'https://www.arbeitsagentur.de/jobsuche/jobdetail/{ref}'
+                try:
+                    d = _get(s, f"{BA}/jobdetails/{base64.b64encode(ref.encode()).decode()}").json()
+                    desc = _text(d.get('stellenangebotsBeschreibung') or d.get('stellenbeschreibung'))
+                except (requests.HTTPError, ValueError):
+                    desc = ''
+                # Partner adverts carry no text here; keep them so the link can be checked by hand.
+                out.append((j.get('arbeitgeber') or 'Unknown employer', title, loc, url, 'arbeitsagentur', desc or 'Full advert only on the linked page.'))
+                time.sleep(0.3)
+            if len(rows) < 100:
+                break
+            time.sleep(0.5)
+    logging.info('Arbeitsagentur jobs: %d', len(out))
+    return out
 
 
 # ---------------------------------------------------------------- Freehire (freehire.me)
@@ -150,7 +187,7 @@ def freehire(max_pages=12):
     from vacancy_identity import ats_identity
     from jd_quality import fetch_exact
     exact_attempts=0
-    for params in ({'category': 'product', 'countries': 'DE'}, {'category': 'product', 'regions': 'eu', 'work_mode': 'remote'}):
+    for params in ({'q': 'Werkstudent', 'countries': 'DE'}, {'q': 'Working Student', 'countries': 'DE'}):
         for page in range(max_pages):
             try:
                 data = _get(s, FH, dict(params, limit=100, offset=page * 100)).json()
@@ -197,7 +234,7 @@ def freehire(max_pages=12):
             if len(rows) < 100 or (isinstance(total, int) and (page + 1) * 100 >= total):
                 break
             time.sleep(0.5)
-    logging.info('Freehire product jobs: %d', len(out))
+    logging.info('Freehire jobs: %d', len(out))
     return out
 
 
@@ -285,10 +322,10 @@ def remoteok():
 # ---------------------------------------------------------------- Workable job search (jobs.workable.com)
 def workable_search(max_pages=6):
     s, out = _session(BROWSER_UA), []
-    for q in ('product manager', 'product owner', 'technical product manager'):
+    for q in ('werkstudent', 'working student'):
         token = None
         for _ in range(max_pages):
-            params = {'query': q, 'location': 'Germany'}
+            params = {'query': q, 'location': 'Berlin, Germany'}
             if token:
                 params['pageToken'] = token
             data = _get(s, 'https://jobs.workable.com/api/v1/jobs', params).json()
@@ -303,13 +340,13 @@ def workable_search(max_pages=6):
                 break
             time.sleep(1.5)
         time.sleep(2)
-    logging.info('Workable search product jobs: %d', len(out))
+    logging.info('Workable search jobs: %d', len(out))
     return out
 
 
 # ---------------------------------------------------------------- Berlin Startup Jobs (RSS)
 def berlinstartupjobs():
-    xml = _get(_session(), 'https://berlinstartupjobs.com/product-management/feed/').content
+    xml = _get(_session(), 'https://berlinstartupjobs.com/feed/').content
     soup, out = BeautifulSoup(xml, 'xml'), []
     for it in soup.find_all('item'):
         title = it.title.get_text(strip=True) if it.title else ''
@@ -331,11 +368,13 @@ def berlinstartupjobs():
         except requests.RequestException:
             pass
         out.append((company.strip(), title.strip(), 'Berlin, Germany', link, 'berlinstartupjobs', desc))
-    logging.info('Berlin Startup Jobs product jobs: %d', len(out))
+    logging.info('Berlin Startup Jobs jobs: %d', len(out))
     return out
 
 
-SOURCES = (berlinstartupjobs, remotive, jobicy, remoteok, workable_search, himalayas, bulldogjob, freehire)
+# The remote-only product boards (remotive, jobicy, remoteok, himalayas, bulldogjob) are left out:
+# they list no on-site working-student jobs.
+SOURCES = (arbeitsagentur, berlinstartupjobs, workable_search, freehire)
 
 
 def all_boards():
@@ -344,7 +383,7 @@ def all_boards():
     jobs, failures = [], 0
     deadline = time.monotonic() + BOARD_BUDGET_SECONDS
     for fn in SOURCES:
-        _BOARD_DEADLINE = min(deadline, time.monotonic() + (300 if fn is freehire else 75))
+        _BOARD_DEADLINE = min(deadline, time.monotonic() + (300 if fn in (arbeitsagentur, freehire) else 75))
         try:
             _remaining()
             for row in fn():

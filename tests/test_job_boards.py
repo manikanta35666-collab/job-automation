@@ -31,13 +31,13 @@ class FreehireTests(unittest.TestCase):
 
     def test_freehire_filters_and_skips_reposters(self):
         page = {'data': [
-            {'public_slug': 'a', 'title': 'Senior Product Manager', 'company': 'Apaleo', 'source': 'greenhouse', 'external_id': 'apaleo:1', 'location': 'Munich', 'countries': ['de'], 'description': 'summary', 'posted_at': None},
-            {'public_slug': 'b', 'title': 'Product Manager', 'company': 'X', 'source': 'jobgether', 'external_id': 'x:1', 'location': 'Germany', 'countries': ['de'], 'posted_at': None},
+            {'public_slug': 'a', 'title': 'Working Student Production Engineering', 'company': 'Apaleo', 'source': 'greenhouse', 'external_id': 'apaleo:1', 'location': 'Berlin', 'countries': ['de'], 'description': 'summary', 'posted_at': None},
+            {'public_slug': 'b', 'title': 'Werkstudent Fertigung', 'company': 'X', 'source': 'jobgether', 'external_id': 'x:1', 'location': 'Germany', 'countries': ['de'], 'posted_at': None},
             {'public_slug': 'c', 'title': 'Software Engineer', 'company': 'Y', 'source': 'greenhouse', 'external_id': 'y:1', 'location': 'Berlin', 'countries': ['de'], 'posted_at': None},
         ], 'meta': {'total': 3}}
-        with patch('job_boards._get', return_value=Resp(page)), patch('jd_quality.fetch_exact', return_value={'Location':'Munich, Germany','Source':'greenhouse','Job description':'full JD'}), patch('job_boards.time.sleep'):
+        with patch('job_boards._get', return_value=Resp(page)), patch('jd_quality.fetch_exact', return_value={'Location':'Berlin, Germany','Source':'greenhouse','Job description':'full JD'}), patch('job_boards.time.sleep'):
             out = jb.freehire(max_pages=1)
-        self.assertEqual([o[1] for o in out], ['Senior Product Manager'])
+        self.assertEqual([o[1] for o in out], ['Working Student Production Engineering'])
         self.assertEqual(out[0][3], 'https://boards.greenhouse.io/apaleo/jobs/1')
         self.assertIn('Germany', out[0][2])
         self.assertEqual(out[0][5], 'full JD')
@@ -49,12 +49,30 @@ class FreehireTests(unittest.TestCase):
         self.assertFalse(jb._recent('1577836800'))
 
 
+class ArbeitsagenturTests(unittest.TestCase):
+    def test_details_partner_links_and_duplicates(self):
+        rows = [{'refnr': '1-S', 'titel': 'Werkstudent Fertigung (m/w/d)', 'arbeitgeber': 'A', 'arbeitsort': {'ort': 'Hennigsdorf', 'region': 'Brandenburg'}},
+                {'refnr': '2-S', 'titel': 'Werkstudent Konstruktion', 'arbeitgeber': 'B', 'arbeitsort': {'ort': 'Berlin', 'region': 'Berlin'}, 'externeUrl': 'https://b.example/jobs/2'},
+                {'refnr': '3-S', 'titel': 'Werkstudent Marketing', 'arbeitgeber': 'C', 'arbeitsort': {'ort': 'Berlin'}}]
+        def get(s, url, params=None, tries=3):
+            if url.endswith('/app/jobs'):
+                return Resp({'stellenangebote': rows})
+            if url.endswith('/MS1T'):  # base64 of 1-S
+                return Resp({'stellenangebotsBeschreibung': '<p>CNC</p>'})
+            raise jb.requests.HTTPError('404')
+        with patch('job_boards._get', side_effect=get), patch('job_boards.time.sleep'):
+            out = jb.arbeitsagentur()
+        self.assertEqual([(o[2], o[3], o[5]) for o in out], [
+            ('Hennigsdorf, Brandenburg, Germany', 'https://www.arbeitsagentur.de/jobsuche/jobdetail/1-S', 'CNC'),
+            ('Berlin, Germany', 'https://b.example/jobs/2', 'Full advert only on the linked page.')])
+
+
 class BulldogTests(unittest.TestCase):
     def _page(self, props):
         return Resp(text='<script id="__NEXT_DATA__" type="application/json">' + json.dumps({'props': {'pageProps': props}}) + '</script>')
 
     def test_remote_countries_in_location(self):
-        listing = self._page({'jobs': [{'id': '1-pm-mollie', 'position': 'Senior Product Manager', 'company': {'name': 'Mollie'}, 'city': 'Berlin', 'remote': True},
+        listing = self._page({'jobs': [{'id': '1-pm-mollie', 'position': 'Working Student Production Engineering', 'company': {'name': 'Mollie'}, 'city': 'Berlin', 'remote': True},
                                        {'id': '2-dev', 'position': 'Java Developer', 'company': {'name': 'Z'}, 'city': '', 'remote': True}]})
         detail = self._page({'data': {'job': {'details': '<p>Build banking</p>', 'requirements': '', 'offer': ''}},
                              'metaData': {'jsonLd': json.dumps({'applicantLocationRequirements': [{'name': 'Germany'}, {'name': 'Austria'}]})}})
@@ -68,7 +86,7 @@ class BulldogTests(unittest.TestCase):
 
 class ResilienceTests(unittest.TestCase):
     def test_one_board_failing_does_not_stop_others(self):
-        ok = lambda: [('C', 'Product Manager', 'Berlin', 'https://e.com/1', 'x', 'd')]
+        ok = lambda: [('C', 'Werkstudent Fertigung', 'Berlin', 'https://e.com/1', 'x', 'd')]
         def boom(): raise jb.requests.ConnectionError()
         ok.__name__, boom.__name__ = 'ok', 'boom'
         with patch('job_boards.SOURCES', (boom, ok)):
@@ -79,24 +97,24 @@ class ResilienceTests(unittest.TestCase):
 class IntegrationSafetyTests(unittest.TestCase):
     def test_summary_never_approved(self):
         from deployment.v12.simple_screen import screen, needs_owner_approval
-        jd='We are looking for a product manager to own the roadmap and work with the team. '*20
-        job={'Title':'Product Manager','Company':'Example','Location':'Berlin','URL':'https://example.com/job','Source':'freehire-summary','Job description':jd}
+        jd='We are looking for a working student to support manufacturing and work with the team. '*20
+        job={'Title':'Werkstudent Fertigung','Company':'Example','Location':'Berlin','URL':'https://example.com/job','Source':'freehire-summary','Job description':jd}
         status=screen(job)
         self.assertTrue(status.startswith('Needs JD:'))
         self.assertFalse(needs_owner_approval('Generate resume',status,{}))
     def test_malformed_rows_and_missing_links_are_ignored(self):
         def source():
-            return [None, ('C','Product Manager','Berlin',None,'x','JD'),
-                    ('C','Product Manager','Berlin','https://example.com/job','x','JD')]
+            return [None, ('C','Werkstudent Fertigung','Berlin',None,'x','JD'),
+                    ('C','Werkstudent Fertigung','Berlin','https://example.com/job','x','JD')]
         with patch('job_boards.SOURCES',(source,)):
-            self.assertEqual(jb.all_boards(),([('C','Product Manager','Berlin','https://example.com/job','x','JD')],0))
+            self.assertEqual(jb.all_boards(),([('C','Werkstudent Fertigung','Berlin','https://example.com/job','x','JD')],0))
     def test_official_duplicate_takes_priority_in_preview(self):
         import csv, os, sys, tempfile
         import main
-        jd='We are looking for a product manager to own the roadmap and work with the team. '*20
-        direct=('C','Product Manager','Berlin','https://boards.greenhouse.io/c/jobs/123','greenhouse',jd)
-        summary=('C','Product Manager','Berlin','https://job-boards.greenhouse.io/c/jobs/123','freehire-summary',jd*2)
-        fresh=('D','Product Manager','Berlin','https://example.com/pm','jobicy',jd)
+        jd='We are looking for a working student to support manufacturing and work with the team. '*20
+        direct=('C','Werkstudent Fertigung','Berlin','https://boards.greenhouse.io/c/jobs/123','greenhouse',jd)
+        summary=('C','Werkstudent Fertigung','Berlin','https://job-boards.greenhouse.io/c/jobs/123','freehire-summary',jd*2)
+        fresh=('D','Werkstudent Fertigung','Berlin','https://example.com/pm','jobicy',jd)
         previous=os.getcwd()
         with tempfile.TemporaryDirectory() as tmp:
             try:

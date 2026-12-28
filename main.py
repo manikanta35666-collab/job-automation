@@ -1,5 +1,5 @@
 from job_filter import classify_role
-from deployment.v12.simple_screen import language, mandatory_german
+from deployment.v12.simple_screen import mandatory_german
 from local_scoring import score_local as score_job
 from vacancy_identity import canonical_url, collapse_exact, jd_hash, exact_keys, ats_identity
 from urllib.parse import urlsplit
@@ -21,10 +21,9 @@ HEADERS=[
     'Matched keywords', 'Relevance score',
     'Priority', 'Job description'
 ]
-TITLE=re.compile(r'\b(product (manager|owner|lead|director)|head of product|program(me)? manager|founder[’\']?s office|produktmanager)\b',re.I)
 GERMAN=re.compile(r'(fluent|native|business.fluent|professional proficiency|b2|c1|c2).{0,35}german|german.{0,45}(required|mandatory|fluent|b2|c1|c2)|verhandlungssicher.{0,30}deutsch|fließend.{0,30}deutsch',re.I)
 LOCAL=threading.local()
-from geography import location_fit, MARKER
+from geography import location_fit, commute_area, MARKER
 from jd_quality import lever_full, location_from_jd, discovery_location, health, clean
 from collections import Counter
 def get(url,params=None):
@@ -75,8 +74,8 @@ def fetch(row):
    add(val('name'),val('office'),f'https://{b}.jobs.personio.de/job/{val("id")}',j.get_text(' ',strip=True))
  elif s=='smartrecruiters':
   base=f'https://api.smartrecruiters.com/v1/companies/{b}/postings'
-  for offset in range(0,1000,100):
-   data=get(base,params={'limit':100,'offset':offset}).json()
+  for offset in range(0,2000,100):
+   data=get(base,params={'limit':100,'offset':offset,'country':'de'}).json()
    page=data.get('content',[])
    for j in page:
     loc=j.get('location') or {}
@@ -193,7 +192,7 @@ def main():
   if not canonical_url(u):rejected['invalid URL']+=1;continue
   geo=discovery_location({'Location':l,'Job description':d,'Source':s})
   if not geo:rejected['outside Germany or unknown location']+=1;continue
-  if language(d)=='German':rejected['German-language JD']+=1;continue
+  if not commute_area(l):rejected['outside the Berlin area']+=1;continue
   if mandatory_german(d):rejected['explicit mandatory advanced German']+=1;continue
   d=str(d or '')
   result=score_job(t,l,d)
