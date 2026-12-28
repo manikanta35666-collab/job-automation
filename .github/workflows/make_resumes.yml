@@ -16,7 +16,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
   group: make-resumes-${{ github.event_name == 'pull_request' && github.ref || 'sheet' }}
@@ -42,26 +41,6 @@ jobs:
       - name: Test
         if: github.event_name == 'pull_request'
         run: python -m unittest tests.test_resume_builder
-      - name: Try real adverts (temporary)
-        if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh run download 52276457046 -n jobs -D found
-          python - <<'P'
-          import csv, collections
-          from urllib.parse import urlsplit
-          from resume_builder.adverts import new_session, read_advert, AdvertError
-          s, c = new_session(), collections.Counter()
-          for r in csv.DictReader(open('found/preview.csv', encoding='utf-8-sig')):
-              u = next((v for k, v in r.items() if k and k.lower() in ('url', 'job url', 'link')), '')
-              if c[urlsplit(u).hostname] >= 6: continue
-              c[urlsplit(u).hostname] += 1
-              try:
-                  t, e = read_advert(u, s); print('OK  ', len(t), urlsplit(u).hostname, '|', e, '|', ' '.join(t.split())[:110])
-              except AdvertError as x: print('FAIL', urlsplit(u).hostname, '|', x)
-              except Exception as x: print('CRASH', urlsplit(u).hostname, repr(x)[:200])
-          P
       - name: Make the missing resumes
         if: github.event_name != 'pull_request'
         env:
