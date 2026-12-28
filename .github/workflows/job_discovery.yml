@@ -3,6 +3,9 @@ name: Find jobs
 
 on:
   workflow_dispatch:
+  # Every morning: 06:17 in Berlin in winter, 07:17 in summer.
+  schedule:
+    - cron: '17 5 * * *'
   # Check that discovery still works when a pull request changes it.
   pull_request:
     paths:
