@@ -202,7 +202,7 @@ def main():
  board_jobs=[]
  def safe(row):
   try: return fetch(row),0
-  except Exception as e: logging.warning('%s failed: %s',row['company'],type(e).__name__); return [],1
+  except Exception as e: logging.warning('%s failed: %s %s',row['company'],type(e).__name__,getattr(getattr(e,'response',None),'status_code','')); return [],1
  with ThreadPoolExecutor(max_workers=8) as pool:
   for result,failed in pool.map(safe,companies): jobs.extend(result); failures+=failed
  if os.environ.get('JOB_BOARDS','1')!='0':
