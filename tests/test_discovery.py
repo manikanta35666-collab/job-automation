@@ -24,6 +24,22 @@ class DiscoveryTests(unittest.TestCase):
   self.assertEqual(len(collapse_exact([a,b])),2)
  def test_smartrecruiters(self):
   self.assertEqual(ats_identity("https://jobs.smartrecruiters.com/Example/123-product-manager"),ats_identity("https://jobs.smartrecruiters.com/example/123"))
+ def test_workday(self):
+  from main import workday
+  class Reply:
+   def __init__(self,data):self.data=data
+   def raise_for_status(self):pass
+   def json(self):return self.data
+  posts=[{"title":"Working Student (f/m/d)","externalPath":"/job/Dahlewitz/a_JR1"},{"title":"Senior Engineer","externalPath":"/job/Dahlewitz/b_JR2"},
+         {"title":"Werkstudent Marketing","externalPath":"/job/Dahlewitz/c_JR3"}]
+  info={"jobPostingInfo":{"location":"Dahlewitz","jobDescription":"<p>Placement in Manufacturing Engineering</p>","externalUrl":"https://x.example/a_JR1"}}
+  with patch("main.requests.post",return_value=Reply({"jobPostings":posts})),patch("main.get",return_value=Reply(info)),patch("main.time.sleep"):
+   rows=workday("example.wd3:Students")
+  self.assertEqual(len(rows),2)
+  title,location,url,description=rows[0]
+  self.assertEqual(classify_role(title),"Primary")
+  self.assertEqual((location,url),("Dahlewitz, Germany","https://x.example/a_JR1"))
+  self.assertEqual(classify_role(rows[1][0]),"Excluded")
  def test_location(self):
   self.assertEqual(location_fit("Darmstadt"),"Germany")
   self.assertEqual(location_fit("Remote Europe"),"Remote eligibility review")

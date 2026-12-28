@@ -1,4 +1,4 @@
-from job_filter import classify_role
+from job_filter import classify_role, normalize_title, STUDENT_ROLES, MANUFACTURING_ROLES, UNRELATED_ROLES
 from deployment.v12.simple_screen import mandatory_german
 from local_scoring import score_local as score_job
 from vacancy_identity import canonical_url, collapse_exact, jd_hash, exact_keys, ats_identity
@@ -35,6 +35,32 @@ def get(url,params=None):
  r=LOCAL.session.get(url,params=params,timeout=(8,20))
  r.raise_for_status()
  return r
+
+def workday(board,limit=100):
+ """Student jobs from an employer's public Workday career site. board: "<tenant>.<data centre>:<site>"."""
+ host,site=board.split(":",1); base=f"https://{host}.myworkdayjobs.com/wday/cxs/{host.split('.')[0]}/{site}"
+ out=[]; seen=set()
+ for query in ("Werkstudent","Working Student"):
+  for offset in range(0,limit,20):
+   r=requests.post(f"{base}/jobs",json={"appliedFacets":{},"limit":20,"offset":offset,"searchText":query},
+                   headers={"User-Agent":"PersonalJobTracker/1.0","Accept":"application/json"},timeout=(8,20))
+   r.raise_for_status(); page=r.json().get("jobPostings") or []
+   for j in page:
+    path,title=j.get("externalPath") or "",j.get("title") or ""
+    if not path or path in seen or not STUDENT_ROLES.search(normalize_title(title)):continue
+    seen.add(path)
+    info=get(base+path).json().get("jobPostingInfo") or {}
+    description=clean(info.get("jobDescription") or "")
+    location=", ".join([info.get("location") or j.get("locationsText") or ""]+list(info.get("additionalLocations") or []))
+    # "Working Student (f/m/d)" alone says nothing about the work, so name the field the advert gives.
+    if classify_role(title)=="Excluded" and not UNRELATED_ROLES.search(normalize_title(title)):
+     field=MANUFACTURING_ROLES.search(description)
+     if field:title=f"{title} - {field.group(0)}"
+    url=info.get("externalUrl") or f"https://{host}.myworkdayjobs.com/{site}{path}"
+    out.append((title,location+(", Germany" if commute_area(location) else ""),url,description))
+    time.sleep(.25)
+   if len(page)<20:break
+ return out
 
 def fetch(row):
  s,c,b=(row[k].strip() for k in ('source','company','board')); out=[]
@@ -92,6 +118,8 @@ def fetch(row):
     add(j.get('name'),location,f'https://jobs.smartrecruiters.com/{b}/{jid}',description)
     time.sleep(.25)
    if len(page)<100 or offset+len(page)>=int(data.get('totalFound',offset+len(page))):break
+ elif s=='workday':
+  for title,location,url,description in workday(b):add(title,location,url,description)
  else: raise ValueError(f'Unsupported source {s}')
  return out
 
@@ -181,7 +209,7 @@ def main():
   from job_boards import all_boards
   board_jobs,board_failures=all_boards(); failures+=board_failures
  # Prefer official listings over aggregator aliases, even if an aggregator has a longer summary.
- official_sources={'greenhouse','lever','lever-eu','ashby','personio','smartrecruiters'}
+ official_sources={'greenhouse','lever','lever-eu','ashby','personio','smartrecruiters','workday'}
  official_keys={k for c,t,l,u,s,d in jobs if s in official_sources and str(d).strip() for k in exact_keys({'URL':u})}
  jobs.extend(r for r in board_jobs if not official_keys.intersection(exact_keys({'URL':r[3]})))
  if not jobs: raise RuntimeError('All sources failed or returned no vacancies')
