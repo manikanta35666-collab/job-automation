@@ -395,7 +395,7 @@ def all_boards():
                     continue
                 jobs.append(tuple(row))
         except Exception as e:  # network, HTML layout change, rate limit
-            logging.warning('Job board %s failed: %s', fn.__name__, type(e).__name__)
+            logging.warning('Job board %s failed: %s %s', fn.__name__, type(e).__name__, getattr(getattr(e, 'response', None), 'status_code', ''))
             failures += 1
     _BOARD_DEADLINE = None
     return jobs, failures

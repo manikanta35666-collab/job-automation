@@ -32,10 +32,22 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-discovery.txt
       - run: pip install -r requirements-discovery.txt
+      - name: Probe sources (temporary)
+        run: |
+          B=https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc
+          for u in v4/app/jobs v4/jobs v5/jobs v6/jobs; do
+            echo "== $u"; curl -s -m 30 -w '\nHTTP %{http_code}\n' -H 'X-API-Key: jobboerse-jobsuche' "$B/$u?was=Werkstudent&wo=Berlin&umkreis=50&page=1&size=2" | head -c 3500
+          done
+          for l in Germany Berlin 'Berlin, Germany' ''; do
+            echo "== workable $l"; curl -s -m 30 -w '\nHTTP %{http_code}\n' -G -A 'Mozilla/5.0' --data-urlencode query=werkstudent --data-urlencode "location=$l" https://jobs.workable.com/api/v1/jobs | head -c 500
+          done
+          echo "== bsj"; curl -s -m 30 -w '\nHTTP %{http_code}\n' https://berlinstartupjobs.com/feed/ | grep -E '<title>|HTTP' | head -30
       - name: Search job boards
         run: python main.py --dry-run
       - name: Write the job list
-        run: python job_report.py preview.csv | tee job_list.md >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          python job_report.py preview.csv | tee job_list.md
+          cat job_list.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: jobs
