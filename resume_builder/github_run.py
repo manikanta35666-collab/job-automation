@@ -4,10 +4,12 @@ The repository's logs can be public, so this prints row numbers and reasons, nev
 """
 import base64
 import os
+import re
 import sys
 import tempfile
 from collections import Counter
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import requests
 
@@ -24,6 +26,53 @@ class SheetError(RuntimeError):
     pass
 
 
+def url_problem(url, key):
+    """What is wrong with the address, as far as its form shows. Never repeats a secret."""
+    if re.fullmatch(r"[0-9a-f]{64}", url) and key.startswith("http"):
+        return "The two secrets are swapped: RESUME_SHEET_URL holds the key and RESUME_SHEET_KEY holds the address."
+    if not re.fullmatch(r"https://script\.google\.com/(a/)?macros/(\S+/)?s/[\w-]+/exec", url):
+        if "docs.google.com" in url:
+            found = "the address of the sheet"
+        elif "/macros/library/" in url:
+            found = "the library address"
+        elif url.endswith("/dev"):
+            found = "the test address, which ends in /dev"
+        elif "script.google.com" in url and "/macros/" not in url:
+            found = "the address of the script editor"
+        elif re.fullmatch(r"AKfy[\w-]+", url):
+            found = "the deployment ID"
+        else:
+            found = "something else"
+        return f"RESUME_SHEET_URL holds {found}. It needs the web app URL, which ends in /exec."
+    return ""
+
+
+def key_problem(key):
+    if re.fullmatch(r"[0-9a-f]{64}", key):
+        return ""
+    if re.fullmatch(r"AKfy[\w-]+", key):
+        found = "the deployment ID"
+    elif key.startswith("http"):
+        found = "a web address"
+    elif re.search(r"[0-9a-f]{64}", key):
+        found = "extra text around the key"
+    else:
+        found = "something else"
+    return f"RESUME_SHEET_KEY holds {found}. It needs only the key that setup() shows: 64 letters and digits."
+
+
+def page_problem(response):
+    """Why Google showed a web page instead of the script's answer."""
+    host = urlsplit(response.url).hostname or ""
+    if host == "accounts.google.com" or response.status_code in (401, 403):
+        return "Google asks for a sign-in. Set 'Who has access' of the web app to 'Anyone'."
+    if "doPost" in response.text:
+        return "The web app does not contain the code from Code.gs. Save it, then deploy a new version."
+    if response.status_code == 404:
+        return "Google does not know this web app. Copy the URL again from Deploy > Manage deployments."
+    return f"Google showed a page instead of an answer (code {response.status_code}, {host})."
+
+
 class Sheet:
     def __init__(self, url, key):
         self.url, self.key = url, key
@@ -33,12 +82,14 @@ class Sheet:
         for attempt in range(3):
             try:
                 response = requests.post(self.url, json={"key": self.key, "action": action, **data}, timeout=120)
+            except requests.RequestException as error:
+                problem = f"Google could not be reached ({type(error).__name__})."
+                continue
+            try:
                 answer = response.json()
                 break
             except ValueError:
-                problem = "Google did not answer as expected. Check that the web app is deployed for 'Anyone'."
-            except requests.RequestException as error:
-                problem = f"Google could not be reached ({type(error).__name__})."
+                problem = page_problem(response)
         else:
             raise SheetError(problem)
         if "error" in answer:
@@ -88,6 +139,13 @@ def main():
     if not (url and key):
         print("::notice::Setup is not finished: add RESUME_SHEET_URL and RESUME_SHEET_KEY (see resume_builder/README.md).")
         return 0
+    problem = url_problem(url, key)
+    if problem:
+        print(f"::error::{problem}")
+        return 1
+    if key_problem(key):
+        # Go on: the answer shows whether the web app has a problem of its own.
+        print(f"::error::{key_problem(key)}")
     if not find_office():
         print("LibreOffice is missing")
         return 1
