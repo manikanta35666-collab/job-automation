@@ -4,75 +4,61 @@ import re
 def normalize_title(title):
     return re.sub(r"\s+", " ",re.sub(r"[-‐‑–—_/]+"," ",str(title or "").strip()))
 
-PRIMARY_ROLES=re.compile(
-    r"\b(?:product\s+(?:manager(?:in)?|owner|management)|produkt\s*(?:manager(?:in)?|management|verantwortliche[rsn]?)|product\s+manager\s*[, :]\s*(?:ai|platform|growth|data))\b",re.I)
-SECONDARY_ROLES=re.compile(
-    r"\b(?:program(?:me)? manager|product operations|product ops|product strategy manager|product lead|"
-    r"founder(?:['’]s|s['’]?|['’])?\s+(?:office|associate)|chief of staff|product enablement manager|product strategist|"
-    r"product specialist|product analyst|product delivery manager|technical project manager|digital transformation manager|"
-    r"innovation manager|product management consultant|produkt\s*(?:spezialist(?:in)?|analyst(?:in)?)|"
-    r"technisch(?:er|e|es)?\s+projektmanager(?:in)?|digitalisierungsmanager(?:in)?)\b",re.I)
-ADJACENT_ROLES=re.compile(
-    r"\b(?:business operations manager|bizops manager|strategy\s*(?:&|and|und)\s*operations manager|"
-    r"strategic operations manager|venture development manager|product consultant|"
-    r"business operations lead|strategy manager|transformation manager)\b",re.I)
-EXCLUDED_ROLES=re.compile(
-    r"\b(?:product design|product designer|product marketing|product photographer|"
-    r"produktdesigner(?:in)?|produktmarketing|ux designer|ui designer)\b",re.I)
-STRETCH_ROLES=re.compile(
-    r"\b(?:head of product|director of product|product director|group product manager|principal product manager|"
-    r"staff product manager|lead product manager|vp(?: of)? product|vice president(?: of)? product|chief product officer|"
-    r"leiter(?:in)? produktmanagement)\b",re.I)
-
-DOMAIN_KEYWORDS = [
-    "saas", "b2b", "artificial intelligence",
-    "machine learning", "llm", "generative ai",
-    "api", "integration", "automation",
-    "fintech", "edtech", "mlops",
-    "data platform", "analytics", "cloud",
-    "platform", "python", "sql"
-]
+# Target: working-student (Werkstudent) jobs in manufacturing.
+# A title needs a student marker AND a manufacturing or engineering term.
+STUDENT_ROLES=re.compile(
+    r"\b(?:werkstud\w*|working\s+students?|student\s+(?:worker|job|assistant|employee)s?|studenten?jobs?|"
+    r"studentisch\w*\W{0,2}\w{0,2}\W{0,2}\s*(?:hilfskr\w+|mitarbeit\w*|aushilf\w*|assisten\w*|besch\w+)|hiwi|shk)\b",re.I)
+# Unambiguously manufacturing, whatever else the title says.
+MANUFACTURING_ROLES=re.compile(
+    r"\b(?:manufactur\w*|\w*fertigung\w*|zerspan\w*|machining|cnc|cad|cam|catia|solidworks|siemens nx|tecnomatix|"
+    r"\w*konstruktion\w*|konstrukteur\w*|maschinenbau\w*|mechanical (?:engineer\w*|design)|industrial engineer\w*|industrialisi?z?\w*|"
+    r"arbeitsvorbereitung|vorrichtung\w*|betriebsmittel\w*|werkzeug\w*|tooling|fixtures?|factory|fabrik\w*|werks?planung|"
+    r"lean|kaizen|additive|3d[ -]?(?:druck|print\w*)|messtechnik|metrology|aerospace|luftfahrt\w*|produktionstechnik|"
+    r"produktionsplan\w*|produktionsingenieur\w*|production (?:engineer\w*|planning|technology))\b",re.I)
+# Manufacturing at a manufacturer, but also used for software, media and events.
+PRODUCTION_ROLES=re.compile(
+    r"\b(?:produktion\w*|production|\w*montage\w*|assembly|quality|qualit(?:ä|ae)t\w*|"
+    r"process engineer\w*|prozess(?:ingenieur|technik|entwicklung|planung)\w*)\b",re.I)
+RELATED_ROLES=re.compile(
+    r"\b(?:engineer\w*|ingenieur\w*|\w*technik\w*|technisch\w*|technical|hardware|prototyp\w*|robot\w*|automation|automatisierung\w*|"
+    r"supply chain|procurement|purchasing|\w*eink(?:auf|äufer)\w*|beschaffung\w*|supplier\w*|lieferanten\w*|logisti\w*|materialwirtschaft|"
+    r"operations|process\w*|prozess\w*|instandhaltung\w*|maintenance|industrie\w*|industrial|test(?:ing|feld|stand)?|r&d|"
+    r"verfahrenstechnik|werkstoff\w*|materials?|sap)\b",re.I)
+UNRELATED_ROLES=re.compile(
+    r"\b(?:software\w*|frontend|backend|full ?stack|web\w*|app|game\w*|it|devops|cloud|data (?:science|scientist|engineer\w*|analy\w*)|machine learning|ai|ki|"
+    r"marketing|sales|vertrieb\w*|business development|account\w*|content|social media|video|film|foto\w*|photo\w*|media|medien\w*|musik|music|audio|tv|event\w*|"
+    r"veranstaltung\w*|people|hr|human resources|recruit\w*|personal\w*|talent\w*|finance|finanz\w*|buchhaltung|legal|recht|jura|compliance|"
+    r"ux|ui|graphic|grafik\w*|product (?:management|manager|owner|design|marketing)|produktmanagement|customer|kunden\w*|"
+    r"architekt\w*|architecture|bim|tga|bauingenieur\w*|hochbau|tiefbau|geb(?:ä|ae)ude\w*|gastro\w*|küche|pflege\w*|medizin(?!technik|produkt)\w*|clinical|property|immobilien\w*|billing|partner|food|lebensmittel\w*|travel|fitness)\b",re.I)
 
 SPECIALISED_DOMAINS = re.compile(
     r"\b(defence|defense|military|"
     r"electronic warfare|mission systems|"
-    r"sensor fusion|maritime)\b",
+    r"wehrtechnik|rüstung\w*)\b",
     re.I
 )
 
 
 def classify_role(title):
-
+    """Primary: manufacturing. Secondary: related engineering or supply chain. Excluded: the rest."""
     title=normalize_title(title)
-    if EXCLUDED_ROLES.search(title):
+    if not STUDENT_ROLES.search(title):
         return "Excluded"
-
-    if STRETCH_ROLES.search(title):
-        return "Stretch"
-
-    if PRIMARY_ROLES.search(title):
+    unrelated=UNRELATED_ROLES.search(title)
+    if MANUFACTURING_ROLES.search(title):
+        return "Secondary" if unrelated else "Primary"
+    if unrelated:
+        return "Excluded"
+    if PRODUCTION_ROLES.search(title):
         return "Primary"
-
-    if SECONDARY_ROLES.search(title) or ADJACENT_ROLES.search(title):
+    if RELATED_ROLES.search(title):
         return "Secondary"
-
     return "Excluded"
 
 
 def classify_seniority(title):
-
-    title=normalize_title(title)
-    if STRETCH_ROLES.search(title):
-        return "Leadership / Stretch"
-
-    if re.search(r"\b(senior|sr\.?)\b", title, re.I):
-        return "Senior"
-
-    if re.search(r"\b(associate|junior)\b", title, re.I):
-        return "Junior / Associate"
-
-    return "Mid-level / Unspecified"
-
+    return "Working student" if STUDENT_ROLES.search(normalize_title(title)) else "Unspecified"
 
 
 def analyse_language(description):
@@ -224,105 +210,5 @@ def extract_experience(description):
 
 
 def score_job(title, location, description):
-
-    role = classify_role(title)
-    seniority = classify_seniority(title)
-    language, evidence = analyse_language(description)
-
-    text = (title + " " + description).lower()
-
-    matched_skills = [
-        keyword for keyword in DOMAIN_KEYWORDS
-        if re.search(
-            r"\b" + re.escape(keyword) + r"\b",
-            text
-        )
-    ]
-
-    score = {
-        "Primary": 35,
-        "Secondary": 20,
-        "Stretch": 15,
-        "Excluded": 0
-    }[role]
-
-    if "berlin" in location.lower():
-        score += 15
-    else:
-        score += 10
-
-    if seniority == "Mid-level / Unspecified":
-        score += 15
-    elif seniority == "Senior":
-        score += 12
-    elif seniority == "Junior / Associate":
-        score += 5
-
-    score += min(len(matched_skills) * 4, 25)
-
-    if language == "German optional / preferred":
-        score += 10
-    elif language == "English mentioned":
-        score += 8
-    elif language == "Language unspecified":
-        score += 3
-    elif language == "Review - possible mandatory German":
-        score -= 30
-
-    specialised = bool(
-        SPECIALISED_DOMAINS.search(title)
-    )
-
-    if specialised:
-        score -= 20
-
-    score = max(0, min(100, score))
-
-    if role == "Excluded":
-        priority = "Excluded"
-    elif language.startswith("Review"):
-        priority = "Manual review"
-    elif ADJACENT_ROLES.search(normalize_title(title)) and role == "Secondary":
-        priority = "Low"
-    elif specialised or role == "Stretch":
-        priority = "Manual review"
-    elif score >= 75:
-        priority = "High"
-    elif score >= 55:
-        priority = "Medium"
-    else:
-        priority = "Low"
-
-    return {
-        "Role category": role,
-        "Seniority": seniority,
-        "Language flag": language,
-        "Language evidence": evidence,
-        "Experience mentioned": extract_experience(description),
-        "Matched keywords": ", ".join(matched_skills),
-        "Relevance score": score,
-        "Priority": priority
-    }
-
-
-# V1.7.1 Early career exclusions
-
-EARLY_CAREER_ROLES = re.compile(
-    r"\b(intern|internship|"
-    r"new grad|new graduate|"
-    r"graduate program(?:me)?|"
-    r"graduate trainee|"
-    r"working student|werkstudent|"
-    r"praktikant|praktikum|"
-    r"apprentice|apprenticeship|werkstudentin|praktikantin|trainee|student assistant|studentische hilfskraft)\b",
-    re.I
-)
-
-_previous_classify_role = classify_role
-
-def classify_role(title):
-
-    if EARLY_CAREER_ROLES.search(normalize_title(title)):
-        return "Excluded"
-
-    return _previous_classify_role(title)
+    from local_scoring import score_local  # local_scoring imports this module
+    return score_local(title, location, description)

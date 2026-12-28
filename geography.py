@@ -22,7 +22,10 @@ CITIES="""Berlin|Munich|München|Munchen|Hamburg|Frankfurt|Frankfurt am Main|Fra
 STATES="""Baden-Württemberg|Baden Wurttemberg|Bavaria|Bayern|Berlin|Brandenburg|Bremen|Hamburg|Hesse|Hessen|Lower Saxony|Niedersachsen|Mecklenburg-Vorpommern|Mecklenburg Western Pomerania|North Rhine-Westphalia|Nordrhein-Westfalen|NRW|Rhineland-Palatinate|Rheinland-Pfalz|Saarland|Saxony|Sachsen|Saxony-Anhalt|Sachsen-Anhalt|Schleswig-Holstein|Thuringia|Thüringen|Thuringen"""
 def variants(text):
     return {norm(text),ascii_norm(text)}-{""}
-KNOWN=set().union(*(variants(x) for x in (CITIES+"|"+STATES).split("|")))
+# Towns within roughly an hour of central Berlin, and Berlin districts used as job locations.
+NEAR_BERLIN="""Potsdam|Teltow|Kleinmachnow|Stahnsdorf|Ludwigsfelde|Großbeeren|Blankenfelde-Mahlow|Mahlow|Dahlewitz|Rangsdorf|Zossen|Trebbin|Luckenwalde|Schönefeld|Waltersdorf|Wildau|Königs Wusterhausen|Mittenwalde|Erkner|Grünheide|Grünheide (Mark)|Fürstenwalde|Fürstenwalde/Spree|Rüdersdorf|Hoppegarten|Neuenhagen|Neuenhagen bei Berlin|Strausberg|Ahrensfelde|Bernau|Bernau bei Berlin|Panketal|Wandlitz|Eberswalde|Oranienburg|Hennigsdorf|Velten|Hohen Neuendorf|Birkenwerder|Mühlenbeck|Falkensee|Brieselang|Wustermark|Nauen|Ketzin|Werder|Werder (Havel)|Michendorf|Beelitz|Brandenburg an der Havel"""
+BERLIN_DISTRICTS="""Adlershof|Charlottenburg|Friedrichshain|Kreuzberg|Köpenick|Lichtenberg|Mariendorf|Marienfelde|Marzahn|Moabit|Neukölln|Pankow|Reinickendorf|Siemensstadt|Spandau|Steglitz|Tegel|Tempelhof|Treptow|Wedding|Zehlendorf"""
+KNOWN=set().union(*(variants(x) for x in "|".join((CITIES,STATES,NEAR_BERLIN,BERLIN_DISTRICTS)).split("|")))
 AMBIGUOUS=set().union(*(variants(x) for x in ("Frankfurt","Halle","Hof","Munster","Langen","Leer","Neunkirchen","Homburg","Bremen","Berlin","Hamburg","Cologne","Essen","Oldenburg","Freiburg","Kiel","Dresden","Potsdam","Hanover","Worms","Ludwigshafen","Trier","Mainz","Bonn","Bamberg","Kassel","Rostock")))
 # Known major German cities are accepted when not contradicted by a foreign location.
 COUNTRY=re.compile(r"\b(?:germany|deutschland|allemagne|alemania|germania|niemcy|deu)\b",re.I)
@@ -74,6 +77,31 @@ def location_fit(location,description=""):
     if known and foreign:return REVIEW
     if any(variants(x)&gazetteer() for x in parts) and not foreign:return REVIEW
     if remote and not foreign:return REVIEW
+    return ""
+
+def _names(text):
+    # Brackets and slashes are location separators elsewhere, so compare on normalised whole words.
+    names=sorted(set().union(*(variants(x) for x in text.split("|"))),key=len,reverse=True)
+    return re.compile(r"\b(?:"+"|".join(map(re.escape,names))+r")\b")
+IN_BERLIN=_names("Berlin")
+IN_DISTRICT=_names(BERLIN_DISTRICTS)
+# Several district names also exist elsewhere, such as Lichtenberg in Saxony.
+OTHER_STATE=_names("|".join(x for x in STATES.split("|") if x not in ("Berlin","Brandenburg")))
+IN_REACH=_names(NEAR_BERLIN)
+# In the state of Brandenburg but too far for a weekly commute from Berlin.
+OUT_OF_REACH=_names("Cottbus|Senftenberg|Schwarzheide|Lauchhammer|Spremberg|Guben|Forst|Finsterwalde|Elsterwerda|Prenzlau|Schwedt|Pritzwalk|Wittenberge|Perleberg|Eisenhüttenstadt|Frankfurt (Oder)|Frankfurt an der Oder")
+UNVERIFIED="Location unverified"
+def commute_area(location):
+    """"Berlin", "Near Berlin", UNVERIFIED (remote, country-wide or missing), or "" when elsewhere."""
+    l=norm(location)
+    # "Bernau bei Berlin" and "Berlin-Brandenburg" are not addresses in Berlin itself.
+    rest=re.sub(r"\bbei berlin\b|\bberlin brandenburg\b"," ",l)
+    if IN_BERLIN.search(rest) or (IN_DISTRICT.search(l) and not OTHER_STATE.search(l)):return "Berlin"
+    if IN_REACH.search(l):return "Near Berlin"
+    if OUT_OF_REACH.search(l):return ""
+    if re.search(r"\bbrandenburg\b",l):return "Near Berlin"
+    if REMOTE.search(l) or REGION.search(l):return UNVERIFIED
+    if not re.sub(r"\b(?:location|unverified|de)\b|"+COUNTRY.pattern," ",l,flags=re.I).strip():return UNVERIFIED
     return ""
 
 def prepare_gazetteer():

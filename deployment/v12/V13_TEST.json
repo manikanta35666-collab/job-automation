@@ -1,0 +1,8 @@
+{
+  "job_id": "",
+  "job_ids": [],
+  "replay_commit": "",
+  "second_replay_commit": "",
+  "third_replay_commit": "",
+  "note": "Bounded numerical recovery for three already-approved held jobs. Offline-only tests, no paid requests or publication."
+}

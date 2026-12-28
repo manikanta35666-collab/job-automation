@@ -1,0 +1,49 @@
+# Finds jobs and lists them on the run's summary page. Needs no keys and no Google Sheet.
+name: Find jobs
+
+on:
+  workflow_dispatch:
+  # Every morning: 06:17 in Berlin in winter, 07:17 in summer.
+  schedule:
+    - cron: '17 5 * * *'
+  # Check that discovery still works when a pull request changes it.
+  pull_request:
+    paths:
+      - "*.py"
+      - companies.csv
+      - requirements-discovery.txt
+      - .github/workflows/job_discovery.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: find-jobs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-discovery.txt
+      - run: pip install -r requirements-discovery.txt
+      - name: Search job boards
+        run: python main.py --dry-run
+      - name: Write the job list
+        run: |
+          python job_report.py preview.csv | tee job_list.md
+          cat job_list.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jobs
+          path: |
+            preview.csv
+            job_list.md

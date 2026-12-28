@@ -2,7 +2,7 @@
 
 This is a cleaned copy of a working job-search automation system. It runs on GitHub Actions and uses a Google Sheet as the control panel. It:
 
-1. **Discovers** product-manager jobs from public job boards and LinkedIn (via a separate Claude scheduled task that writes to the "Manual Jobs" tab).
+1. **Discovers** working-student manufacturing jobs around Berlin from public job boards and LinkedIn (via a separate Claude scheduled task that writes to the "Manual Jobs" tab).
 2. **Screens** them for location, language and seniority, and **scores the fit** against the candidate's real experience.
 3. **Generates tailored, one-page PDF resumes** for jobs the owner approves in the sheet. The resumes are grounded only in a confirmed-facts knowledge base and never invent experience.
 4. **Tracks applications** and outcomes in the sheet. It **never submits applications automatically**.
@@ -29,7 +29,7 @@ Snapshot: production release `V17.2` (commit 466540c2), 21 Dec 2026, plus the li
 | Path | What it does |
 |---|---|
 | `.github/workflows/job_production_v12.yml` | Main production workflow (discovery, screening, fit, approved resume generation). Driven by `deployment/production_control.json`. |
-| `.github/workflows/job_discovery.yml` | Job-board discovery |
+| `.github/workflows/job_discovery.yml` | "Find jobs": lists matching jobs on the run page, without keys or a Google Sheet |
 | `.github/workflows/fast_hybrid_production_verify.yml` | Release verification that must pass before a commit is pinned to production |
 | `deployment/production_control.example.json` | Template for the production pin. Copy it to `deployment/production_control.json` on `main`. |
 | `deployment/v12/` | The pipeline: `simple_screen.py` (screening and Review Queue), `intake_v15.py`, `fit_v15.py`, `approved_only.py` (resume generation and spend caps), `method_e*.py` / `unified_writer.py` (resume writer), `quality.py` (reviewer), `approval_publish.py` (PDF upload) |

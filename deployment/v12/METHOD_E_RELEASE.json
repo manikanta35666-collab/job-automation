@@ -1,0 +1,6 @@
+{
+  "version": "14.0.0-method-e",
+  "benchmark_commit": "4070e1cfb90cce2511022e2fe3d096ebedd8cb40",
+  "benchmark_run": 49183421933,
+  "note": "Production adaptation: fresh anchored per-job checklist; unchanged tested writer; no paid preflight, no publish; dedicated ATS numerical reviewer not yet deployed."
+}

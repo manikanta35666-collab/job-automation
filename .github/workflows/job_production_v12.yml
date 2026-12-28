@@ -1,0 +1,236 @@
+# Single approval-only production workflow. No automatic application submission.
+name: Germany Job Automation (production)
+
+on:
+  # Paused until secrets and deployment/production_control.json are set up.
+  # Uncomment this block to turn the schedule back on.
+  # schedule:
+  #   # Independent lanes, all serialized against the same Sheet and budget.
+  #   - cron: '0 6,10,14,18 * * *'
+  #     timezone: 'Europe/Berlin'
+  #   - cron: '35 6,10,14,18 * * *'
+  #     timezone: 'Europe/Berlin'
+  #   - cron: '10 7,11,15,19 * * *'
+  #     timezone: 'Europe/Berlin'
+  #   - cron: '0 8,12,16,20,22 * * *'
+  #     timezone: 'Europe/Berlin'
+  push:
+    branches: [main]
+    paths: ["deployment/production_control.json"]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "manual | approved | discover | fit | recovery | queue | full | rebuild"
+        type: choice
+        options: [manual, approved, discover, fit, recovery, queue, full, rebuild]
+        default: manual
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: job-discovery
+  cancel-in-progress: false
+
+jobs:
+  control:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.c.outputs.run }}
+      sha: ${{ steps.c.outputs.sha }}
+      mode: ${{ steps.c.outputs.mode }}
+      v12_mode: ${{ steps.c.outputs.v12_mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: deployment/production_control.json
+          sparse-checkout-cone-mode: false
+      - id: c
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_MODE: ${{ inputs.mode }}
+          CRON: ${{ github.event.schedule }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, re
+          c = json.load(open("deployment/production_control.json"))
+          ev = os.environ["EVENT"]
+          mode = {"schedule": c.get("scheduled_mode", "full"), "push": (c.get("run_request") or {}).get("mode", "manual"),
+                  "workflow_dispatch": os.environ.get("INPUT_MODE") or "manual"}[ev]
+          ok = bool(c.get("enabled")) and re.fullmatch(r"[0-9a-f]{40}", c.get("release_sha", "")) is not None
+          if ev == "schedule": ok = ok and bool(c.get("schedule_enabled"))
+          # Configuration-only promotion must not trigger extra paid work.
+          if ev == "push" and (c.get("run_request") or {}).get("deploy_only"):
+              ok = False
+          # Select the merged discovery release only after the exact pinned
+          # read-only verification succeeds. The existing verified Method C
+          # release is a safe fallback, not an unverified branch head.
+          import sys, urllib.request
+          def verified(sha, verification):
+              if not re.fullmatch(r"[0-9a-f]{40}", str(sha or "")):
+                  return False
+              if not isinstance(verification, dict) or verification.get("head_sha") != sha:
+                  return False
+              vid = verification.get("run_id")
+              if type(vid) is not int or vid <= 0:
+                  return False
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{os.environ['REPO']}/actions/runs/{vid}",
+                  headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Accept": "application/vnd.github+json"})
+              with urllib.request.urlopen(req, timeout=20) as response:
+                  v = json.load(response)
+              return (v["id"] == vid and v["head_sha"] == sha and
+                      v.get("path", "").split("@")[0] == verification["workflow_path"] and
+                      v.get("event") == "push" and v["status"] == "completed" and v["conclusion"] == "success")
+          selected_candidate = False
+          selected = c.get("release_sha", "")
+          if ok:
+              candidate = c.get("candidate_release")
+              selected_candidate = False
+              if candidate:
+                  try:
+                      selected_candidate = verified(candidate.get("release_sha"), candidate.get("required_verification"))
+                  except (OSError, ValueError, KeyError) as exc:
+                      print("Integrated release verification unavailable: " + type(exc).__name__, file=sys.stderr)
+                  if selected_candidate:
+                      selected = candidate["release_sha"]
+                      print("Verified integrated release: " + selected, file=sys.stderr)
+                  else:
+                      print("Integrated release not verified; using stable Method C", file=sys.stderr)
+              if not selected_candidate and c.get("required_verification"):
+                  if not verified(selected, c["required_verification"]):
+                      raise RuntimeError("Stable release preflight has not passed; production blocked")
+          if ev == "schedule" and ok:
+              lanes = {"0 6,10,14,18 * * *":"discover",
+                       "35 6,10,14,18 * * *":"recovery",
+                       "10 7,11,15,19 * * *":"fit",
+                       "0 8,12,16,20,22 * * *":"approved"}
+              # No unverified fallback may inherit V17's expanded paid cadence.
+              if not c.get("v17_lanes") or not selected_candidate:
+                  ok = False
+                  print("V17 scheduled lanes require the verified candidate",file=sys.stderr)
+              else:
+                  mode = lanes.get(os.environ.get("CRON"))
+                  if not mode:raise RuntimeError("Unknown production schedule")
+          if mode in ("fit","recovery") and (not c.get("v17_lanes") or not selected_candidate):
+              ok = False
+          assert mode in ("manual", "approved", "discover", "fit", "recovery", "queue", "full", "rebuild"), mode
+          assert c.get("v12_mode", "hybrid") in ("hybrid", "local", "legacy")
+          print(f"run={'true' if ok else 'false'}"); print(f"sha={selected}"); print(f"mode={mode}")
+          print(f"v12_mode={c.get('v12_mode','hybrid')}")
+          PY
+          cat "$GITHUB_OUTPUT"
+
+  production:
+    needs: control
+    if: needs.control.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"
+      PYTHONUNBUFFERED: "1"
+      MODE: ${{ needs.control.outputs.mode }}
+      V12_MODE: ${{ needs.control.outputs.v12_mode }}
+    steps:
+      - name: Check out the approved release (application code)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.control.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install free screening dependencies
+        run: python -m pip install pandas requests beautifulsoup4 lxml gspread google-auth
+      - name: Test approval publication before accessing live Sheets
+        run: |
+          python -m py_compile deployment/v12/approval_publish.py deployment/v12/approved_only.py
+          python -m unittest deployment.v12.test_approval_publish -v
+      - name: Discover vacancies using pinned release
+        if: env.MODE == 'discover' || env.MODE == 'full'
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
+        run: |
+          python main.py --dry-run
+          python sheets_sync.py
+          rm -f preview.csv
+      - name: Install bounded public-page recovery browser
+        if: env.MODE == 'recovery'
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Screen vacancies and reconcile Review Queue
+        id: screen
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
+          V17_BROWSER_RECOVERY: ${{ env.MODE == 'recovery' && '1' || '0' }}
+          REBUILD_QUEUE: ${{ env.MODE == 'rebuild' && '1' || '0' }}
+        run: python -m deployment.v12.simple_screen
+      - name: Install runtime for approved resumes or pending fit assessments
+        if: (steps.screen.outputs.approved != '0' && env.MODE != 'fit' || steps.screen.outputs.fit_pending != '' && steps.screen.outputs.fit_pending != '0' && env.MODE != 'approved') && env.MODE != 'discover' && env.MODE != 'recovery' && env.MODE != 'rebuild'
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip install -r experiments/ml/requirements-minilm.txt --extra-index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r experiments/ml/requirements-ml.txt
+          sudo apt-get update -qq && sudo apt-get install -y fonts-crosextra-carlito fontconfig && fc-cache -f
+          python -m playwright install --with-deps chromium
+      - uses: actions/cache@v4
+        if: steps.screen.outputs.approved != '0' && env.MODE != 'discover' && env.MODE != 'recovery' && env.MODE != 'rebuild' && env.MODE != 'fit'
+        with:
+          path: ~/.cache/huggingface
+          key: hf-e5-614241f6-d1287505
+      - name: Restore private runtime and knowledge
+        if: (steps.screen.outputs.approved != '0' && env.MODE != 'fit' || steps.screen.outputs.fit_pending != '' && steps.screen.outputs.fit_pending != '0' && env.MODE != 'approved') && env.MODE != 'discover' && env.MODE != 'recovery' && env.MODE != 'rebuild'
+        env:
+          GOOGLE_DRIVE_CLIENT_ID: ${{ secrets.GOOGLE_DRIVE_CLIENT_ID }}
+          GOOGLE_DRIVE_CLIENT_SECRET: ${{ secrets.GOOGLE_DRIVE_CLIENT_SECRET }}
+          GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN }}
+        run: python deployment/restore_v11.py
+      - name: Restore frozen local retrieval bundle
+        if: steps.screen.outputs.approved != '0' && env.MODE != 'discover' && env.MODE != 'recovery' && env.MODE != 'rebuild' && env.MODE != 'fit'
+        env:
+          GOOGLE_DRIVE_CLIENT_ID: ${{ secrets.GOOGLE_DRIVE_CLIENT_ID }}
+          GOOGLE_DRIVE_CLIENT_SECRET: ${{ secrets.GOOGLE_DRIVE_CLIENT_SECRET }}
+          GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN }}
+        run: python deployment/v12/restore_bundle.py "$RUNNER_TEMP/v12-run/config_c"
+      - name: Generate explicitly approved resumes only
+        if: steps.screen.outputs.approved != '0' && env.MODE != 'discover' && env.MODE != 'recovery' && env.MODE != 'rebuild' && env.MODE != 'fit'
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
+          GOOGLE_DRIVE_CLIENT_ID: ${{ secrets.GOOGLE_DRIVE_CLIENT_ID }}
+          GOOGLE_DRIVE_CLIENT_SECRET: ${{ secrets.GOOGLE_DRIVE_CLIENT_SECRET }}
+          GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          V12_MODE: local
+          V12_BUNDLE: ${{ runner.temp }}/v12-run/config_c
+          V12_GRAPH: env
+          V12_CAPABILITY_GRAPH_XZ_B64: ${{ secrets.V12_CAPABILITY_GRAPH_XZ_B64 }}
+        run: |
+          cd "$RUNNER_TEMP/v11-private"
+          export PYTHONPATH="$PWD/engines"
+          python "$GITHUB_WORKSPACE/deployment/v12/approved_only.py"
+      - name: Assess pending professional fit (independent lane)
+        if: steps.screen.outputs.fit_pending != '' && steps.screen.outputs.fit_pending != '0' && env.MODE != 'discover' && env.MODE != 'recovery' && env.MODE != 'rebuild' && env.MODE != 'approved'
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
+          GOOGLE_DRIVE_CLIENT_ID: ${{ secrets.GOOGLE_DRIVE_CLIENT_ID }}
+          GOOGLE_DRIVE_CLIENT_SECRET: ${{ secrets.GOOGLE_DRIVE_CLIENT_SECRET }}
+          GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          cd "$RUNNER_TEMP/v11-private"
+          export PYTHONPATH="$PWD/engines:$GITHUB_WORKSPACE"
+          python "$GITHUB_WORKSPACE/deployment/v12/fit_v15.py"
+      - name: Remove private runtime and generated files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/v11-private" "$RUNNER_TEMP/v12-run"

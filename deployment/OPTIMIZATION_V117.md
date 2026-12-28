@@ -1,0 +1,5 @@
+# V11.7 first optimization candidate
+- Free rules-based relevance 0–100: title 30, grouped domains 25, grouped PM capabilities 20, seniority 15, language 10. Separate geographic/language review and adjacent roles. Not a calibrated AI match or ATS score; do not use 85+ on relevance. Rediscovery rescoring backfills unapplied jobs with descriptions, including old rows not currently returned by boards, using existing Jobs columns. Existing AI results remain unchanged.
+- Production uses one initial snapshot to shortlist before fresh reads; preserves manual priority, live approval/publish checks, rate limits and max two matches/one resume/12 provider requests/$0.33 daily/$10 monthly.
+- Batch missing Review Queue rows, record Sheets requests and 429 retries. Pinned AI engines and cache keys unchanged. Drive cache modifications deferred until exact runtime store interface and immutable key naming are verified.
+- Discovery installs only dependencies needed by discovery. No new paid API calls for free scoring. Actual savings and correctness need live test; no schedule cutover.

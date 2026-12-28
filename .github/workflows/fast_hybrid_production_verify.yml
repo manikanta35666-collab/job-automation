@@ -1,0 +1,161 @@
+name: V16 evidence verification
+on:
+  push:
+    branches: [release/v16-1-fast-hybrid, hotfix/v16-5-p0-20261218, hotfix/v16-6-p1-20261218, hotfix/v16-7-reliability-20261220, hotfix/v16-8-intake-fit-20261221, hotfix/v16-9-p0-p1-20261221, hotfix/v16-9-1-daily-throughput-20261221, hotfix/v16-9-2-manual-writer-20261221, hotfix/v16-9-3-manual-jd-recovery-20261221, release/v17-throughput-20261221, hotfix/v17-1-claude-primary-20261221, hotfix/v17-2-live-approval-20261221]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: fast-hybrid-release-verify
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install offline test dependencies
+        run: python -m pip install openai PyMuPDF pandas gspread google-auth requests beautifulsoup4 lxml
+      - name: Regression tests
+        run: |
+          python -m compileall -q deployment/v12 documents/pdf_generator.py
+          python -m unittest deployment.v12.test_v16 deployment.v12.test_factual_report deployment.v12.test_method_e_fast_hybrid_layout deployment.v12.test_method_e_fast_v04 deployment.v12.test_method_e_fast_quality deployment.v12.test_method_e_fast_reliability deployment.v12.test_method_e_fast deployment.v12.test_method_e_co deployment.v12.test_approval_publish deployment.v12.test_blind_ats_reviewer deployment.v12.test_method_e_transport_recovery deployment.v12.test_history_quality_gate deployment.v12.test_p0_reconcile deployment.v12.test_p1 deployment.v12.test_manual_intake_reliability deployment.v12.test_fit_budget deployment.v12.test_fit_anchors tests.test_hosted_vacancy tests.test_intake_bottleneck tests.test_v169_recovery deployment.v12.test_v169_fit deployment.v12.test_daily_throughput deployment.v12.test_recovery_p0_p1 deployment.v12.test_v17_throughput deployment.v12.test_claude_primary tests.test_job_boards tests.test_discovery -v
+      - name: Audit live Claude approval handoff (read only)
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
+        run: |
+          python - <<'PY'
+          from collections import Counter
+          from deployment.v12 import simple_screen as screen, daily_auto as auto, intake_v15 as intake, review_policy as review
+          from sheets_sync import connect
+          ss=connect()
+          (_,jr),(_,ar),(_,rr),(_,qr)=screen.snapshot(ss)
+          plain=lambda rows:{k:v for k,(_,v) in rows.items()}
+          jobs,apps,records,q=map(plain,(jr,ar,rr,qr))
+          fit=plain(intake.indexed(ss.worksheet(intake.FIT),intake.FIT_HEADER))
+          ledger=plain(intake.indexed(ss.worksheet(auto.TAB),auto.HEADERS))
+          held,manual=intake.RP.manual_actions(ss)
+          status=screen.classify_all(jobs,apps,records,q)
+          day=auto.today();published=auto.published_today(apps,day)
+          outcomes=Counter()
+          for jid,e in q.items():
+              if e.get("Your decision")!="Generate resume" or jid not in jobs:continue
+              reason=auto.approval_reason(jobs[jid],e,fit.get(jid,{}),status.get(jid,""),apps.get(jid,{}),ledger,jid in manual,day,published,jid in held)
+              outcomes[reason]+=1
+              print("LIVE_APPROVAL_ADMISSION",q[jid].get("Company"),jid,review.score(e),e.get("Evaluation version",""),reason,flush=True)
+          print("LIVE_APPROVAL_SUMMARY",dict(outcomes),flush=True)
+          print("Read-only verification; no generation, no fit API calls, no tracker writes.")
+          PY
+      - name: Restore pinned private runtime and knowledge (read only)
+        env:
+          GOOGLE_DRIVE_CLIENT_ID: ${{ secrets.GOOGLE_DRIVE_CLIENT_ID }}
+          GOOGLE_DRIVE_CLIENT_SECRET: ${{ secrets.GOOGLE_DRIVE_CLIENT_SECRET }}
+          GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN }}
+        run: |
+          python -m pip install -r requirements.txt
+          python deployment/restore_v11.py
+      - name: Install PDF renderer
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y fonts-crosextra-carlito fontconfig && fc-cache -f
+          python -m playwright install --with-deps chromium
+      - name: Verify actual production entry point and knowledge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/v11-private"
+          export PYTHONPATH="$PWD/engines"
+          python - <<'PY'
+          import os,runpy
+          from pathlib import Path
+          from types import SimpleNamespace
+          # Match production script import order: load pinned private AI first,
+          # then add the checked-out project root via approved_only.py itself.
+          prod=SimpleNamespace(**runpy.run_path(str(Path(os.environ["GITHUB_WORKSPACE"])/"deployment/v12/approved_only.py"),run_name="fast_hybrid_verify"))
+          root=Path(os.environ["RUNNER_TEMP"])/"v11-private"/"knowledge"
+          kb=prod.Knowledge(root)
+          assert kb.version=="2e8d474fe5383b67b16649e7fa767a02c2ff980e2833b4cf6c5fbdefcceb7407"
+          assert prod.method_e.VERSION=="16.6-p1-evidence-keywords"
+          assert prod.DAILY_USD==1.5 and prod.MONTHLY_USD==35.0 and prod.MAX_REQUESTS_PER_RUN==120
+          from deployment.v12.graph_loader import COMPATIBLE_KNOWLEDGE
+          from experiments.local_eval.runtime import KNOWLEDGE_VERSIONS
+          assert kb.version in COMPATIBLE_KNOWLEDGE and kb.version in KNOWLEDGE_VERSIONS
+          full=root.parent/"fulltext"
+          updated=prod.Knowledge(full)
+          assert updated.version!=kb.version
+          print("New verified knowledge fingerprint",updated.version,flush=True)
+          data=prod.unified_writer.context(updated,full,{},prod.p.be)
+          assert "Looker Studio" in data["skills"] and "Looker / Looker Studio" not in data["skills"]
+          assert "M-AN-11" in data["metrics"] and "M-AG-01" in data["metrics"]
+          assert prod.method_e.SKILL_TARGET==44
+          assert prod.method_e.SKILL_FLOOR==35
+          assert "AI-assisted coding" in str(data["evidence"]) and "F-LB-11" in data["evidence"]
+          assert "disputed 15%" not in prod.method_e.owner_prompt(prod.method_e.WRITER)
+          from deployment.v12.frozen_replay import replay
+          replay(prod,updated,full,data)
+          print("Verified actual production import, pinned KB, shared graph compatibility and monetary limits; no paid work.")
+          PY
+      - name: Smoke test actual private fit runtime, Drive and Sheet preflight
+        env:
+          GOOGLE_DRIVE_CLIENT_ID: ${{ secrets.GOOGLE_DRIVE_CLIENT_ID }}
+          GOOGLE_DRIVE_CLIENT_SECRET: ${{ secrets.GOOGLE_DRIVE_CLIENT_SECRET }}
+          GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
+        run: |
+          cd "$RUNNER_TEMP/v11-private"
+          export PYTHONPATH="$PWD/engines:$GITHUB_WORKSPACE"
+          python - <<'PY'
+          from deployment.v12.fit_v15 import load_private_runtime
+          r,p,Knowledge=load_private_runtime()
+          import os
+          from pathlib import Path
+          kb=Knowledge(Path(os.environ["RUNNER_TEMP"])/"v11-private"/"fulltext")
+          assert kb.version and p.ac and r.ac
+          from deployment.v12 import fit_v15 as f, unified_writer as u, simple_screen as screen
+          from deployment.v12.approval_publish import verify_destination
+          from deployment.v12.p0_reconcile import APPS
+          from sheets_sync import connect
+          baseline=f.generic_text(kb)
+          assert baseline
+          verify_destination()
+          ss=connect()
+          (jws,jobs),(aws,apps),(_,records),(_,queue)=screen.snapshot(ss)
+          assert aws.row_values(1)[:21]==APPS
+          assert jws.row_values(1)[17]=="Job ID" and jws.row_values(1)[21]=="Application status"
+          plain=lambda rows:{k:v for k,(_,v) in rows.items()}
+          status=screen.classify_all(plain(jobs),plain(apps),plain(records),plain(queue))
+          candidates=[j for jid,(_,j) in jobs.items() if screen.eligible(screen.screen(j)) and jid in queue]
+          import tempfile
+          # Actual pinned admission logic, dummy SDK and disposable local state:
+          # never issue an API call or modify the production ledger.
+          client=r.ac.BudgetClient(None,r.ac.LocalStore(tempfile.mkdtemp()),daily_usd=f.FIT_RUN_USD,monthly_usd=f.FIT_RUN_USD,max_requests=6,max_payload_bytes=u.MAX_REQUEST_BYTES)
+          assert candidates, "No live fit candidates to verify"
+          for job in sorted(candidates,key=lambda j:len(j["Job description"].encode("utf-8")),reverse=True)[:5]:
+              data=u.context(kb,Path(os.environ["RUNNER_TEMP"])/"v11-private"/"fulltext",job,p.be)
+              body={"fit_packet":f.fit_anchors.packet(data,job["Job description"],baseline),"generic_baseline_sha256":f.BASELINE_SHA}
+              size=u.request_size(p,f.FIT_STAGE,f.PROMPT,body,f.FIT_OUTPUT_CAP,f.fit_anchors.response_schema(u),p.MATCH)
+              assert size<=u.MAX_REQUEST_BYTES,(job["Job ID"],size,u.MAX_REQUEST_BYTES)
+              model,reserve=f.select_fit_model(client,p,u,body)
+              assert reserve<=r.ac.micros(f.FIT_RUN_USD) and model in (p.MATCH,f.FIT_BUDGET_MODEL)
+              assert client.calls==0
+              print("LIVE_FIT_REQUEST_ADMISSION_PASS",job["Job ID"],size,model,reserve)
+          print("Actual private fit runtime, baseline, Drive destination and Sheet schema verified (no paid work)")
+          PY
+      - name: Save verified offline PDF previews
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-row-fill-previews
+          path: ${{ runner.temp }}/verified-row-fill
+          retention-days: 7
+          if-no-files-found: error
+      - name: Clean private files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/v11-private" "$RUNNER_TEMP/v12-run" "$RUNNER_TEMP/verified-row-fill"
+
