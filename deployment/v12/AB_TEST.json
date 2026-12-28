@@ -1,0 +1,10 @@
+{
+ "job_ids": [
+  "97520bc47aaf3ab45d83fc3f",
+  "a558006ef7b262b526961f35",
+  "460203f48d441eb62270e5c1",
+  "a7cb91b3d5bdbe220e0be927",
+  "09460dee6f3715ecb9f7c939"
+ ],
+ "note": "Writer A/B test 2026-12-10: freenow, n8n, talonone, raisin, personio | rerun after credit top-up 2026-12-10 | reconcile | limit raised | retry | retry 16:47 | retry 16:58"
+}

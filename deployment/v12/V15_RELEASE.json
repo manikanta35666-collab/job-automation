@@ -1,0 +1,9 @@
+{
+  "version": "15.0.3",
+  "writer": "14.5-fast-0.3-hybrid-production",
+  "knowledge": "V11.6 / V8.7",
+  "purpose": "Approved resumes only; Fast 0.3 drafting and semantic mapping, post-draft local evidence-backed headline and space filling up to 44 skills, mandatory independent factual audit",
+  "limits": "$1.50/day, $35/month, 120 paid requests/run, 30 rpm; unchanged",
+  "schedule": "unchanged discover-only",
+  "notes": "No benchmark workflows, monetary overrides or automatic applications in release; exact production integration requires verification."
+}

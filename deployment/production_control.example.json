@@ -1,0 +1,31 @@
+{
+  "enabled": false,
+  "release_sha": "REPLACE_WITH_YOUR_VERIFIED_COMMIT_SHA",
+  "release": "Your release name",
+  "v12_mode": "local",
+  "schedule_enabled": false,
+  "scheduled_mode": "full",
+  "v17_lanes": true,
+  "run_request": {
+    "id": 1,
+    "mode": "discover",
+    "deploy_only": true,
+    "note": "Bump id to trigger a run (modes: discover, fit, approved, full)."
+  },
+  "required_verification": {
+    "run_id": 0,
+    "workflow_path": ".github/workflows/fast_hybrid_production_verify.yml",
+    "head_sha": "REPLACE_WITH_YOUR_VERIFIED_COMMIT_SHA"
+  },
+  "candidate_release": {
+    "release_sha": "REPLACE_WITH_YOUR_VERIFIED_COMMIT_SHA",
+    "release": "Your release name",
+    "required_verification": {
+      "run_id": 0,
+      "workflow_path": ".github/workflows/fast_hybrid_production_verify.yml",
+      "head_sha": "REPLACE_WITH_YOUR_VERIFIED_COMMIT_SHA"
+    }
+  },
+  "rollback": {},
+  "limits_note": "Set your own daily/monthly AI spend caps in deployment/v12/approved_only.py (DAILY_USD, MONTHLY_USD)."
+}
