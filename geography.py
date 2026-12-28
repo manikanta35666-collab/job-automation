@@ -83,7 +83,10 @@ def _names(text):
     # Brackets and slashes are location separators elsewhere, so compare on normalised whole words.
     names=sorted(set().union(*(variants(x) for x in text.split("|"))),key=len,reverse=True)
     return re.compile(r"\b(?:"+"|".join(map(re.escape,names))+r")\b")
-IN_BERLIN=_names("Berlin|"+BERLIN_DISTRICTS)
+IN_BERLIN=_names("Berlin")
+IN_DISTRICT=_names(BERLIN_DISTRICTS)
+# Several district names also exist elsewhere, such as Lichtenberg in Saxony.
+OTHER_STATE=_names("|".join(x for x in STATES.split("|") if x not in ("Berlin","Brandenburg")))
 IN_REACH=_names(NEAR_BERLIN)
 # In the state of Brandenburg but too far for a weekly commute from Berlin.
 OUT_OF_REACH=_names("Cottbus|Senftenberg|Schwarzheide|Lauchhammer|Spremberg|Guben|Forst|Finsterwalde|Elsterwerda|Prenzlau|Schwedt|Pritzwalk|Wittenberge|Perleberg|Eisenhüttenstadt|Frankfurt (Oder)|Frankfurt an der Oder")
@@ -93,7 +96,7 @@ def commute_area(location):
     l=norm(location)
     # "Bernau bei Berlin" and "Berlin-Brandenburg" are not addresses in Berlin itself.
     rest=re.sub(r"\bbei berlin\b|\bberlin brandenburg\b"," ",l)
-    if IN_BERLIN.search(rest):return "Berlin"
+    if IN_BERLIN.search(rest) or (IN_DISTRICT.search(l) and not OTHER_STATE.search(l)):return "Berlin"
     if IN_REACH.search(l):return "Near Berlin"
     if OUT_OF_REACH.search(l):return ""
     if re.search(r"\bbrandenburg\b",l):return "Near Berlin"

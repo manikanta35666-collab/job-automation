@@ -51,12 +51,12 @@ class FreehireTests(unittest.TestCase):
 
 class ArbeitsagenturTests(unittest.TestCase):
     def test_details_partner_links_and_duplicates(self):
-        rows = [{'refnr': '1-S', 'titel': 'Werkstudent Fertigung (m/w/d)', 'arbeitgeber': 'A', 'arbeitsort': {'ort': 'Hennigsdorf', 'region': 'Brandenburg'}},
-                {'refnr': '2-S', 'titel': 'Werkstudent Konstruktion', 'arbeitgeber': 'B', 'arbeitsort': {'ort': 'Berlin', 'region': 'Berlin'}, 'externeUrl': 'https://b.example/jobs/2'},
-                {'refnr': '3-S', 'titel': 'Werkstudent Marketing', 'arbeitgeber': 'C', 'arbeitsort': {'ort': 'Berlin'}}]
+        rows = [{'referenznummer': '1-S', 'stellenangebotsTitel': 'Werkstudent Fertigung (m/w/d)', 'firma': 'A', 'stellenlokationen': [{'adresse': {'ort': 'Hennigsdorf', 'region': 'BRANDENBURG'}}]},
+                {'referenznummer': '2-S', 'stellenangebotsTitel': 'Werkstudent Konstruktion', 'firma': 'B', 'stellenlokationen': [{'adresse': {'ort': 'Berlin', 'region': 'BERLIN'}}], 'externeUrl': 'https://b.example/jobs/2'},
+                {'referenznummer': '3-S', 'stellenangebotsTitel': 'Werkstudent Marketing', 'firma': 'C', 'stellenlokationen': [{'adresse': {'ort': 'Berlin'}}]}]
         def get(s, url, params=None, tries=3):
-            if url.endswith('/app/jobs'):
-                return Resp({'stellenangebote': rows})
+            if url.endswith('/v6/jobs'):
+                return Resp({'ergebnisliste': rows})
             if url.endswith('/MS1T'):  # base64 of 1-S
                 return Resp({'stellenangebotsBeschreibung': '<p>CNC</p>'})
             raise jb.requests.HTTPError('404')

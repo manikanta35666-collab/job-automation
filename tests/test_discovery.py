@@ -68,13 +68,13 @@ class GeographyRoleTests(unittest.TestCase):
   self.assertEqual(location_fit("Remote","We can hire in Germany"),"Remote eligibility review")
   self.assertEqual(location_fit("Remote Canada","German customers"),"")
  def test_primary_titles(self):
-  for x in ["Werkstudent (m/w/d) Produktion","Werkstudent/-in Fertigungsplanung","Werkstudent:in Konstruktion","Werkstudentin Qualitätssicherung","Werkstudierende Montageplanung","Working Student Manufacturing Engineering (f/m/d)","Working Student - CAD Design","Working Student Quality Management","Working Student (m/w/d) Process Engineering","Studentische Hilfskraft Produktionstechnik","Studentische*r Mitarbeiter*in Maschinenbau","Praktikant / Werkstudent Arbeitsvorbereitung","Werkstudent Vorrichtungsbau","Working Student Aerospace Assembly"]:
+  for x in ["Werkstudent (m/w/d) Produktion","Werkstudent/-in Fertigungsplanung","Werkstudent:in Konstruktion","Werkstudentin Qualitätssicherung","Werkstudierende Montageplanung","Working Student Manufacturing Engineering (f/m/d)","Working Student - CAD Design","Working Student Quality Management","Working Student (m/w/d) Process Engineering","Studentische Hilfskraft Produktionstechnik","Studentische*r Mitarbeiter*in Maschinenbau","Praktikant / Werkstudent Arbeitsvorbereitung","Werkstudent Vorrichtungsbau","Werkstudent Produktion Medizintechnik","Working Student Aerospace Assembly"]:
    with self.subTest(title=x):self.assertEqual(classify_role(x),"Primary")
  def test_secondary_titles(self):
   for x in ["Werkstudent Supply Chain","Working Student Hardware Engineering","Werkstudent Technischer Einkauf","Werkstudent Logistik","Working Student Operations","Werkstudent Ingenieurwesen","Working Student Software for CNC Machining"]:
    with self.subTest(title=x):self.assertEqual(classify_role(x),"Secondary")
  def test_excluded_titles(self):
-  for x in ["Manufacturing Engineer","Produktionsmitarbeiter","Internship Production","Duales Studium Maschinenbau","Werkstudent Marketing","Working Student Software Quality Assurance","Working Student Video Production","Werkstudent Vertrieb","Working Student Product Management","Werkstudent IT Operations","Werkstudent (m/w/d)",""]:
+  for x in ["Manufacturing Engineer","Produktionsmitarbeiter","Internship Production","Duales Studium Maschinenbau","Werkstudent Marketing","Working Student Software Quality Assurance","Working Student Video Production","Werkstudent Vertrieb","Working Student Product Management","Werkstudent IT Operations","Development Working Student","Quality & Food Safety Working Student","Werkstudent (m/w/d)",""]:
    with self.subTest(title=x):self.assertEqual(classify_role(x),"Excluded")
 
 class CommuteTests(unittest.TestCase):
@@ -83,7 +83,7 @@ class CommuteTests(unittest.TestCase):
   for area,places in {"Berlin":["Berlin","Berlin, Germany","10115 Berlin","Munich, Berlin","Berlin-Adlershof","Berlin (Hybrid)","Berlin, Berlin, Germany"],
                       "Near Berlin":["Potsdam","Hennigsdorf, Brandenburg, Germany","Schönefeld","Grünheide (Mark)","Bernau bei Berlin","Brandenburg an der Havel","Ludwigsfelde, DE","Berlin-Brandenburg"],
                       UNVERIFIED:["Remote","Germany","Remote, Germany",""],
-                      "":["Munich","Hamburg, Germany","Cottbus, Brandenburg","Leipzig","Paris, France"]}.items():
+                      "":["Munich","Hamburg, Germany","Cottbus, Brandenburg","Leipzig","Paris, France","Lichtenberg/Erzgeb., Sachsen, Deutschland"]}.items():
    for x in places:
     with self.subTest(location=x):self.assertEqual(commute_area(x),area)
  def test_towns_are_in_germany(self):
@@ -129,6 +129,8 @@ class ReportTests(unittest.TestCase):
   from job_report import report
   row=dict(Title="A|B",URL="https://e.com/(1)",Company="C",Location="Berlin",Priority="Medium",**{"Relevance score":"60","Language flag":"","Matched keywords":""})
   out=report([row,dict(row,Title="Top",Priority="High",**{"Relevance score":"90"})])
+  self.assertEqual(report([row,dict(row,Company="C Group",URL="https://e.com/2")]).count("A/B"),1)
+  self.assertIn("Location not stated",report([dict(row,Location="Germany")]))
   self.assertLess(out.index("Top"),out.index("A/B"));self.assertIn("https://e.com/%281%29",out)
 
 if __name__=="__main__":unittest.main()

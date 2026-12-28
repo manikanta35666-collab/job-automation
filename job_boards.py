@@ -79,37 +79,38 @@ def _recent(ts):
 # ---------------------------------------------------------------- Bundesagentur fuer Arbeit
 # Germany's largest vacancy database. The client id is the public one its own web search uses:
 # https://github.com/bundesAPI/jobsuche-api
-BA = 'https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v4'
+BA = 'https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc'
 BA_RADIUS_KM = 50
 
 
 def arbeitsagentur(max_pages=10):
-    s, out, seen = _session(), [], set()
+    s, out, seen, without_text = _session(), [], set(), 0
     s.headers['X-API-Key'] = 'jobboerse-jobsuche'
     for q in ('Werkstudent', 'Working Student', 'Studentische Hilfskraft'):
         for page in range(1, max_pages + 1):
-            data = _get(s, BA + '/app/jobs', {'was': q, 'wo': 'Berlin', 'umkreis': BA_RADIUS_KM, 'veroeffentlichtseit': MAX_AGE_DAYS, 'page': page, 'size': 100}).json()
-            rows = data.get('stellenangebote') or []
+            data = _get(s, BA + '/v6/jobs', {'was': q, 'wo': 'Berlin', 'umkreis': BA_RADIUS_KM, 'page': page, 'size': 100}).json()
+            rows = data.get('ergebnisliste') or []
             for j in rows:
-                ref, title = j.get('refnr'), j.get('titel') or ''
+                ref, title = j.get('referenznummer'), j.get('stellenangebotsTitel') or ''
                 if not ref or ref in seen or not TITLE.search(title):
                     continue
                 seen.add(ref)
-                place = j.get('arbeitsort') or {}
-                loc = ', '.join(dict.fromkeys(str(place[k]) for k in ('ort', 'region') if place.get(k))) + ', Germany'
-                url = j.get('externeUrl') or f'https://www.arbeitsagentur.de/jobsuche/jobdetail/{ref}'
+                places = [x.get('adresse') or {} for x in j.get('stellenlokationen') or []]
+                loc = ', '.join(dict.fromkeys(str(p[k]).title() for p in places for k in ('ort', 'region') if p.get(k)))
+                url = j.get('externeUrl') or j.get('externeURL') or f'https://www.arbeitsagentur.de/jobsuche/jobdetail/{ref}'
                 try:
-                    d = _get(s, f"{BA}/jobdetails/{base64.b64encode(ref.encode()).decode()}").json()
+                    d = _get(s, f"{BA}/v4/jobdetails/{base64.b64encode(ref.encode()).decode()}").json()
                     desc = _text(d.get('stellenangebotsBeschreibung') or d.get('stellenbeschreibung'))
                 except (requests.HTTPError, ValueError):
                     desc = ''
+                without_text += not desc
                 # Partner adverts carry no text here; keep them so the link can be checked by hand.
-                out.append((j.get('arbeitgeber') or 'Unknown employer', title, loc, url, 'arbeitsagentur', desc or 'Full advert only on the linked page.'))
+                out.append((j.get('firma') or 'Unknown employer', title, (loc + ', Germany').lstrip(', '), url, 'arbeitsagentur', desc or 'Full advert only on the linked page.'))
                 time.sleep(0.3)
             if len(rows) < 100:
                 break
             time.sleep(0.5)
-    logging.info('Arbeitsagentur jobs: %d', len(out))
+    logging.info('Arbeitsagentur jobs: %d (%d without advert text)', len(out), without_text)
     return out
 
 

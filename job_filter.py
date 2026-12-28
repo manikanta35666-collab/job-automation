@@ -24,13 +24,13 @@ RELATED_ROLES=re.compile(
     r"\b(?:engineer\w*|ingenieur\w*|\w*technik\w*|technisch\w*|technical|hardware|prototyp\w*|robot\w*|automation|automatisierung\w*|"
     r"supply chain|procurement|purchasing|\w*eink(?:auf|äufer)\w*|beschaffung\w*|supplier\w*|lieferanten\w*|logisti\w*|materialwirtschaft|"
     r"operations|process\w*|prozess\w*|instandhaltung\w*|maintenance|industrie\w*|industrial|test(?:ing|feld|stand)?|r&d|"
-    r"entwicklung|development|verfahrenstechnik|werkstoff\w*|materials?|sap)\b",re.I)
+    r"verfahrenstechnik|werkstoff\w*|materials?|sap)\b",re.I)
 UNRELATED_ROLES=re.compile(
     r"\b(?:software\w*|frontend|backend|full ?stack|web\w*|app|game\w*|it|devops|cloud|data (?:science|scientist|engineer\w*|analy\w*)|machine learning|ai|ki|"
     r"marketing|sales|vertrieb\w*|business development|account\w*|content|social media|video|film|foto\w*|photo\w*|media|medien\w*|musik|music|audio|tv|event\w*|"
     r"veranstaltung\w*|people|hr|human resources|recruit\w*|personal\w*|talent\w*|finance|finanz\w*|buchhaltung|legal|recht|jura|compliance|"
     r"ux|ui|graphic|grafik\w*|product (?:management|manager|owner|design|marketing)|produktmanagement|customer|kunden\w*|"
-    r"architekt\w*|architecture|bim|tga|bauingenieur\w*|hochbau|tiefbau|geb(?:ä|ae)ude\w*|gastro\w*|küche|pflege\w*|medizin\w*|clinical)\b",re.I)
+    r"architekt\w*|architecture|bim|tga|bauingenieur\w*|hochbau|tiefbau|geb(?:ä|ae)ude\w*|gastro\w*|küche|pflege\w*|medizin(?!technik|produkt)\w*|clinical|property|immobilien\w*|billing|partner|food|lebensmittel\w*|travel|fitness)\b",re.I)
 
 SPECIALISED_DOMAINS = re.compile(
     r"\b(defence|defense|military|"
