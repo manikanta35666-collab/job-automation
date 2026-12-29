@@ -31,7 +31,8 @@ def mandatory_german(text):
     """Language clauses, including flattened ATS bullets and bilingual requirements.
     Be conservative on ambiguous requirements; optional German stays eligible.
     """
-    t=clean(text).lower()
+    from job_filter import EITHER_LANGUAGE
+    t=EITHER_LANGUAGE.sub("english",clean(text).lower())
     # Strong German-language requirements can occur in otherwise English JDs.
     if re.search(r"(?:fließend\w*|verhandlungssicher\w*|muttersprachlich\w*|sehr gut\w*).{0,35}deutsch|deutsch.{0,30}(?:muttersprach\w*|verhandlungssicher\w*|fließend\w*)",t):
         return True

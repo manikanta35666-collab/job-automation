@@ -61,6 +61,12 @@ def classify_seniority(title):
     return "Working student" if STUDENT_ROLES.search(normalize_title(title)) else "Unspecified"
 
 
+# "Fluent in English or German": English alone is enough, so German is not required.
+EITHER_LANGUAGE=re.compile(
+    r"\b(?:english|englisch\w*)-?\s*(?:and/|und/)?(?:or|oder)\s+(?:german|deutsch\w*)\b|"
+    r"\b(?:german|deutsch\w*)-?\s*(?:and/|und/)?(?:or|oder)\s+(?:english|englisch\w*)\b",re.I)
+
+
 def analyse_language(description):
 
     from bs4 import BeautifulSoup
@@ -84,7 +90,7 @@ def analyse_language(description):
 
     for sentence in sentences:
 
-        s = sentence.strip().lower()
+        s = EITHER_LANGUAGE.sub("english", sentence.strip().lower())
 
         # Ignore job portal promotional text
         if "find more english speaking jobs" in s:

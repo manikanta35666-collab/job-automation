@@ -4,6 +4,14 @@ from jd_quality import discovery_location,location_from_jd
 from deployment.v12.simple_screen import mandatory_german
 
 class BottleneckTests(unittest.TestCase):
+    def test_either_language_is_enough(self):
+        from job_filter import analyse_language
+        for clause in ("Fluency in English or German","Fluent in German or English.","Verhandlungssichere Deutsch- oder Englischkenntnisse"):
+            with self.subTest(clause=clause):
+                self.assertFalse(mandatory_german(clause)); self.assertEqual(analyse_language(clause)[0],"English mentioned")
+        for clause in ("Fluency in English and German","Fluent German required, English or French a plus","English or German, and fluent German for customer calls"):
+            with self.subTest(clause=clause): self.assertTrue(mandatory_german(clause))
+
     def test_optional_german(self):
         for clause in ("English fluently, German as a plus",
                        "German skills and a feel for the German-speaking market and culture (a real plus for positioning work)",
