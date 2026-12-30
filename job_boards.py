@@ -7,6 +7,7 @@ Only public, unauthenticated endpoints are used, with small page budgets and pau
 Every source fails independently: a broken or blocked board is logged and skipped, never fatal.
 """
 import base64, html, json, logging, re, time
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from bs4 import BeautifulSoup
 import requests
@@ -140,27 +141,32 @@ def _ats_url(src, ext):
 SKIP_FREEHIRE_SOURCES = {'jobgether', 'arbeitnow'}
 
 
-def _resolve_go(s, go_url):
+def _resolve_go(s, go_url, problems=None):
     """Freehire's /go/ link 302-redirects to the original posting; return that URL without tracking."""
     if not isinstance(go_url, str) or not canonical_url(go_url):
         return ''
     parsed = urlsplit(go_url)
     if parsed.scheme != 'https' or parsed.hostname not in ('freehire.me', 'www.freehire.me'):
         return ''
+    problems = Counter() if problems is None else problems
     try:
         r = s.get(go_url, allow_redirects=False, timeout=(min(8,_remaining()), min(15,_remaining())))
         if r.status_code == 429:  # guest limit is 300 requests per 60 s across all endpoints
             ra = r.headers.get('Retry-After', '')
             delay = int(ra) if ra.isdigit() else 30
             if delay > min(60,_remaining()):
+                problems['HTTP 429, wait too long'] += 1
                 return ''
             time.sleep(delay)
             r = s.get(go_url, allow_redirects=False, timeout=(min(8,_remaining()), min(15,_remaining())))
         loc = r.headers.get('Location', '')
         time.sleep(0.4)
-        return re.sub(r'[?&]utm_source=freehire\.me$', '', loc) if r.status_code in (301, 302, 303, 307, 308) and loc.startswith('http') else ''
-    except requests.RequestException:
-        return ''
+        if r.status_code in (301, 302, 303, 307, 308) and loc.startswith('http'):
+            return re.sub(r'[?&]utm_source=freehire\.me$', '', loc)
+        problems[f'HTTP {r.status_code}'] += 1
+    except requests.RequestException as e:
+        problems[type(e).__name__] += 1
+    return ''
 
 
 def _ats_description(s, src, ext, cache):
@@ -185,6 +191,7 @@ def _ats_description(s, src, ext, cache):
 
 def freehire(max_pages=12):
     s, out, seen, cache = _session(), [], set(), {}
+    received, problems = 0, Counter()
     from vacancy_identity import ats_identity
     from jd_quality import fetch_exact
     exact_attempts=0
@@ -196,6 +203,7 @@ def freehire(max_pages=12):
                 logging.warning('Freehire stopped at offset %d (%s); keeping %d jobs', page * 100, type(e).__name__, len(out))
                 break
             rows = data.get('data') or []
+            received += len(rows)
             for j in rows:
                 if not isinstance(j, dict):
                     continue
@@ -206,7 +214,7 @@ def freehire(max_pages=12):
                 src, ext = str(j.get('source') or ''), str(j.get('external_id') or '')
                 if src in SKIP_FREEHIRE_SOURCES:
                     continue
-                url = _ats_url(src, ext) or (f'https://www.linkedin.com/jobs/view/{ext}' if src == 'linkedin' and ext.isdigit() else '') or _resolve_go(s, j.get('apply_url'))
+                url = _ats_url(src, ext) or (f'https://www.linkedin.com/jobs/view/{ext}' if src == 'linkedin' and ext.isdigit() else '') or _resolve_go(s, j.get('apply_url'), problems)
                 if not url:
                     continue
                 # Exact employer API, including title/ID, complete JD and its
@@ -235,6 +243,7 @@ def freehire(max_pages=12):
             if len(rows) < 100 or (isinstance(total, int) and (page + 1) * 100 >= total):
                 break
             time.sleep(0.5)
+    logging.info('Freehire received %d adverts, %d with a matching title; employer link failures: %s', received, len(seen), dict(problems) or 'none')
     logging.info('Freehire jobs: %d', len(out))
     return out
 
